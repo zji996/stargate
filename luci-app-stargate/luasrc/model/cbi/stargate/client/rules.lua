@@ -171,6 +171,6 @@ block_quic.description = ui_text("Reject LAN UDP/443 at the firewall so browsers
 block_stun = s:option(Flag, "block_stun", translate("Block WebRTC STUN/TURN"))
 block_stun.default = "1"
 block_stun.rmempty = false
-block_stun.description = ui_text("Reject LAN UDP to the STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) at the firewall, so a WebRTC page cannot learn the public IP of a directly forwarded device. STUN through the local SOCKS/HTTP proxy is proxied instead of rejected. Re-apply forwarding after changing this option.", "在防火墙层拒绝局域网发往 STUN/TURN 端口（3478-3481、5349-5350、19302-19309）的 UDP，避免 WebRTC 页面拿到被直接转发设备的公网 IP。走本机 SOCKS/HTTP 代理的 STUN 会被正常代理，不受影响。修改后需要重新应用转发。")
+block_stun.description = ui_text("Reject forwarded UDP to common STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) on managed LAN/NetBird interfaces. Other ports and router-originated traffic are not blocked. Using an HTTP/SOCKS proxy for web requests does not guarantee that WebRTC uses a remote proxy exit. Re-apply forwarding after changing this option.", "拒绝受管 LAN/NetBird 接口转发到常见 STUN/TURN 端口（3478-3481、5349-5350、19302-19309）的 UDP；不拦截其他端口或路由器自身发出的流量。网页使用 HTTP/SOCKS 代理不代表 WebRTC 一定走远端代理出口。修改后需要重新应用转发。")
 
 return m

@@ -170,7 +170,7 @@ IP 规则只能检查当时已知的目标 IP；DNS 使用域名策略，不能�
 nftables 表 `inet stargate` 先完整预检，再在一个事务内替换：
 
 - NAT PREROUTING `-110`：先处理 NetBird 其他私网目标绕过，再做 IPv4/IPv6 DNS、私网/保留地址绕过，最后接管公网 IPv4 TCP。
-- filter PREROUTING `-10`：DNS 已经 DNAT；只允许带 DNAT 状态的连接进入透明端口，直接访问该端口会被拒绝，防止 redirect 入站把自身端口当成原目标并形成递归连接；随后保留回复流量、本机 INPUT、NetBird 私网与本地 IPv6，拒绝受管公网 IPv6，并按开关拒绝 UDP/443。
+- filter PREROUTING `-10`：DNS 已经 DNAT；只允许带 DNAT 状态的连接进入透明端口，直接访问该端口会被拒绝，防止 redirect 入站把自身端口当成原目标并形成递归连接；随后保留回复流量、本机 INPUT、NetBird 私网与本地 IPv6，拒绝受管公网 IPv6，并按开关拒绝 UDP/443 和常见 STUN/TURN UDP 端口（3478-3481、5349-5350、19302-19309）。本机 OUTPUT 不受 guard 约束，代理入站仍按 sing-box 规则分流，不保证使用远端出口。
 
 guard 不放在 FORWARD，避免 NetBird 自动插入的放行规则抢先结束检查。也不能将 filter guard 插在多个 NAT 优先级之间：S20M 实测这时可能先看到未 DNAT 的公网 IPv6 DNS 并误拒绝，所以 guard 放在所有常规 DNAT hook 之后的 -10。S20M 的内核/nft 已验证 PREROUTING reject；其他固件必须通过本机 nft 预检后应用，不支持时保留旧表。Stargate 不增加其他服务的 INPUT/FORWARD 授权。
 

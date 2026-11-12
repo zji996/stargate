@@ -139,16 +139,18 @@ redirect 模式只处理 IPv4 TCP。它不会代理普通 UDP，也不会代理 
 
 只重定向 TCP 意味着 WebRTC 的 STUN/TURN 探测走直连：页面里的 JS 向 STUN 服务器发一个 UDP 包，服务器把源地址回给浏览器，页面就拿到了设备的家宽公网 IP，即使这次浏览本身走了代理。DNS 劫持、IPv6 guard 和 QUIC 阻断都挡不住它，因为它既不是 TCP 也不是 53/443。
 
-`rules.block_stun`（默认 `1`，LuCI “分流与规则 → Block WebRTC STUN/TURN”）在 guard 链里拒绝受管 LAN 接口发往 STUN/TURN 常见端口（`3478-3481`、`5349-5350`、`19302-19309`）的 UDP，与 QUIC 阻断同一层、同样只对转发流量生效。效果是浏览器的 srflx 候选拿不到，WebRTC 直接连不上而不是泄露地址。
+`rules.block_stun`（默认 `1`，LuCI “分流与规则 → Block WebRTC STUN/TURN”）在 guard 链里拒绝受管 LAN/NetBird 接口转发到 STUN/TURN 常见端口（`3478-3481`、`5349-5350`、`19302-19309`）的 UDP，与 QUIC 阻断同一层、同样只对转发流量生效。阻止通过这些端口的直连 STUN 探测获得 srflx 候选；这不是完整的 WebRTC 禁用或所有公网地址泄露防护。NetBird 到其他私网目标仍绕过，路由器自身 INPUT/OUTPUT 不在阻断范围内。
 
 注意边界：
 
-- 走本机 SOCKS/HTTP 入站（`10818`/`10819`）的 STUN 是被代理的 UDP，不经过这条 guard，也没有泄露问题，所以这里不做拦截。
+- 网页使用 HTTP/SOCKS 代理，不代表 WebRTC UDP 也使用代理。普通 HTTP 代理不提供通用 UDP 转发；即使客户端通过 SOCKS5 UDP 入站发送 STUN，sing-box 仍按分流规则选择出站，命中 `direct` 时依然会直出。本规则不拦截代理进程的 OUTPUT，因此必须另行确认实际出口，不能把“进入本机代理”当成“不会泄露”。
 - LAN 设备自己跑的 UDP 打洞类应用（NetBird、游戏、语音）如果正好使用这些端口，会一起被拒绝，需要时把该开关设 `0`。路由器自身 NetBird 的 STUN 走 OUTPUT，不受影响。
-- 这台是端口级阻断。自建 STUN 服务放在其他端口（例如 UDP/8080）仍可拿到地址；需要更强保证时在设备侧配置 Chrome `WebRtcIPHandlingPolicy=disable_non_proxied_udp` / Firefox `media.peerconnection.enabled=false`。
+- 这台是端口级阻断。自建 STUN 服务放在其他端口（例如 UDP/8080）仍可拿到地址；需要限制非代理 UDP 时可在设备侧配置 Chrome `WebRtcIPHandlingPolicy=disable_non_proxied_udp`，但它不等于禁用 WebRTC；Firefox `media.peerconnection.enabled=false` 则禁用 WebRTC。浏览器策略需要单独部署和验收。
 - 阻断只挡住公网地址：浏览器仍能拿到 host 候选（局域网地址），Chrome 默认用随机 `.local` 名掩盖。
 
-验证方法：在一台受管 LAN 设备上向 `stun.l.google.com:19302` 发绑定请求，看返回的 `XOR-MAPPED-ADDRESS`。开关生效后应超时；关闭时应返回家宽公网地址。
+部署注意：旧 UCI 缺少 `rules.block_stun` 时按默认 `1` 读取，不需要为了启用防护改写整个配置。更新 common/firewall 模块和两套规则页时，中文翻译变更还需要重新编译并同步 `stargate.zh-cn.lmo`。应用前备份目标文件和 `inet stargate` 表、核对哈希并执行 `nft -c`；使用 `firewall-apply-rules` 只同步防火墙，不调用 sing-box 重启路径。应用后同时核对实际规则、计数、状态及服务进程/配置哈希；若恢复旧文件，也要恢复对应的 nft 表，且注意旧规则可能不包含 STUN 防护。不要把开关配置值等同于实际规则已经生效。
+
+验证方法：在一台受管 LAN 设备上向 `stun.l.google.com:19302` 发绑定请求，看返回的 `XOR-MAPPED-ADDRESS`。开关生效后应收不到有效的 STUN Binding Success Response / `XOR-MAPPED-ADDRESS`，同时 `Stargate STUN block` 的计数增加；`reject` 可能立即返回 ICMP 错误，并不一定超时。先在部署前确认服务器能返回映射地址，再部署后对同一目标复测，以排除服务器不可用导致的假通过。不要为了验收在生产环境全局关闭防护；需要开关对照时在隔离环境执行。
 
 ## 防火墙经验
 

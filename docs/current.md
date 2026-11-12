@@ -9,9 +9,11 @@
 ## 2026-11-12 更新
 
 - 用户反馈 WebRTC 可能泄露，排查确认属实：Stargate 只做 IPv4 TCP redirect + DNS 劫持 + IPv6/QUIC guard，普通 UDP 全部按直连转发。在一台受管设备上向 `stun.l.google.com:19302` 发绑定请求，`XOR-MAPPED-ADDRESS` 直接返回家宽公网地址，说明 STUN 没有经过代理。
-- 新增 `rules.block_stun`（默认 `1`，LuCI “分流与规则 → Block WebRTC STUN/TURN”）：nft guard 与 iptables `STARGATE_STUN` 链拒绝受管 LAN/NetBird 接口发往 STUN/TURN 常见端口（`3478-3481`、`5349-5350`、`19302-19309`）的 UDP，让浏览器拿不到 srflx 候选而不是泄露地址。走本机 SOCKS/HTTP 入站的 STUN 依旧被代理，不拦；路由器自身 NetBird 的 STUN 走 OUTPUT，也不受影响。
-- 边界：端口级阻断，自建 STUN 换非标准端口仍可拿到地址；host 候选（局域网地址）不受影响，Chrome 默认用随机 `.local` 掩盖。需要更强保证时在设备侧配 Chrome `WebRtcIPHandlingPolicy=disable_non_proxied_udp` 或关闭 Firefox WebRTC。
-- 验证：`sh manage.sh check` 与 `sh tests/firewall.sh` 通过（覆盖开关开启生成规则、关闭后规则消失、`nft -c` 失败不改动现网表）。尚未部署到生产路由器，也未在实机复测开关切换后的 STUN 行为。
+- 新增 `rules.block_stun`（默认 `1`，LuCI “分流与规则 → Block WebRTC STUN/TURN”）：nft guard 与 iptables `STARGATE_STUN` 链拒绝受管 LAN/NetBird 接口发往 STUN/TURN 常见端口（`3478-3481`、`5349-5350`、`19302-19309`）的 UDP，阻止通过这些端口的直连 STUN 获取 srflx 候选。网页使用 HTTP/SOCKS 代理不代表 WebRTC UDP 走远端出口，SOCKS5 UDP 入站也仍按分流选择出站；本规则不拦路由器自身 OUTPUT，包括代理进程和 NetBird。
+- 边界：端口级阻断，自建 STUN 换非标准端口仍可拿到地址；host 候选（局域网地址）不受影响，Chrome 默认用随机 `.local` 掩盖。Chrome `WebRtcIPHandlingPolicy=disable_non_proxied_udp` 限制非代理 UDP，但不等于禁用 WebRTC；Firefox 可单独关闭 WebRTC。
+- 验证：`sh manage.sh check`、`sh tests/firewall.sh`、`sh tests/firewall-iptables.sh` 通过；覆盖 STUN/QUIC 开关独立组合、nft 预检失败保留旧表、iptables 旧跳转清理、NetBird 私网/回复绕过及链创建/规则插入失败的错误传播。iptables 后端仍仅 mock 验证，未在设备上切换后端。
+- 已按用户授权部署到 `192.168.6.1`（北京时间 21:40）：更新 common/firewall、JS/CBI 规则页及中文 `.lmo` 共 5 个文件，先核对旧版 SHA-256、备份、暂存和 nft 预检，再仅调用 `firewall-apply-rules`。备份 `/root/stargate-stun-backup-20261112-134015/` 含原文件、nft 表、哈希与 `rollback.sh`；验收后已确认部署并取消 300 秒自动回滚。没有重启 sing-box；两个进程 PID/启动时间及 UCI/运行配置哈希均保持不变，没有修改其他路由器或浏览器策略。
+- 实机验收：同一 LAN 设备部署前 Google UDP/19302 与 Cloudflare UDP/3478 都返回家宽映射，部署后同一目标均被拒绝；三个区间共 14 个端口逐一探测均无有效回复，STUN 阻断计数增加。Chromium ICE 完成收集后有 2 个 host、0 个 srflx 候选，两个 STUN 服务器报 701。当前 CBI 页桌面/390px 手机宽度的中文标题、说明、默认勾选、无横向溢出/JS 错误通过；只读浏览，没有提交配置，临时会话已销毁。LAN 透明百度 200/Google 204、路由器本机代理检测、IPv4 UDP/TCP DNS、普通 UDP/123 NTP 与 NetBird 私网对端 ping 均通过，实机 `sing-box check` 和状态 JSON 通过。
 
 ## 2026-10-28 更新
 
@@ -183,7 +185,7 @@ Stargate 是面向 OpenWrt 24 的 sing-box 管理平台。长期目标是参考 
 - Rules 页提供域名/IP 策略测试。域名结果明确不包含目标 IP 复判或真实连接验证；未命中域名规则时返回需要解析，不把兜底猜测显示成已验证结果。
 - Rules 页支持用户直连/代理 IPv4 IP/CIDR，由 sing-box 统一判定；防火墙仅绕过私网/保留地址。基础 GeoIP 补充仍包含 `104.244.43.0/24`、`175.41.128.0/18`，并在域名解析后重新检查。
 - 阻断 QUIC 默认开启，在防火墙转发层拒绝受管 LAN 设备的 `UDP/443`，使浏览器或应用回退到 TCP/TLS。该选项只处理 `UDP/443`，不会影响其他 UDP 端口或把普通直连 IP 改成代理。
-- 阻断 WebRTC STUN/TURN 默认开启，在同一 guard 层拒绝受管 LAN 设备发往 `UDP/3478-3481`、`5349-5350`、`19302-19309` 的流量。redirect 模式不代理普通 UDP，不拦这些端口时页面里的 STUN 会拿到设备家宽公网 IP；走本机 SOCKS/HTTP 入站的 STUN 仍被代理，不受影响。端口级阻断，不覆盖自建 STUN 的非标准端口。
+- 阻断 WebRTC STUN/TURN 默认开启，在同一 guard 层拒绝受管 LAN 设备发往 `UDP/3478-3481`、`5349-5350`、`19302-19309` 的流量。redirect 模式不代理普通 UDP，不拦这些端口时页面里的 STUN 会拿到设备家宽公网 IP；本规则不拦代理进程 OUTPUT，实际出站由分流决定，不能保证本机代理入站一定使用远端出口。端口级阻断，不覆盖自建 STUN 的非标准端口。
 - nft NAT PREROUTING 为 -110，DNS 在通用 TCP 重定向前；IPv6/QUIC guard 为 PREROUTING -10，避免 NetBird 的外部 FORWARD 自动放行。iptables fallback 仍使用既有链前插逻辑，NetBird guard 兼容性未验收。
 - `docs/reference/deployment-notes.md` 记录当前实机部署、分流验证、DNS、QUIC、防火墙和日志排障经验，便于换机器部署时按清单复核。
 

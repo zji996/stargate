@@ -516,6 +516,12 @@ msgstr ""
 msgid "Block QUIC"
 msgstr ""
 
+msgid "Block WebRTC STUN/TURN"
+msgstr ""
+
+msgid "Reject forwarded UDP to common STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) on managed LAN/NetBird interfaces. Other ports and router-originated traffic are not blocked. Using an HTTP/SOCKS proxy for web requests does not guarantee that WebRTC uses a remote proxy exit. Re-apply forwarding after changing this option."
+msgstr ""
+
 msgid "Reject UDP/443 so browsers and apps fall back from HTTP/3/QUIC to TCP/TLS. This can make proxy routing more predictable, but may reduce speed for services that benefit from QUIC."
 msgstr ""
 

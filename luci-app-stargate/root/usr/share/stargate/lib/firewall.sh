@@ -151,8 +151,14 @@ firewall_apply_iptables() {
     iptables -A STARGATE_QUIC -p udp --dport 443 -j REJECT
   fi
   if [ "$rules_block_stun" = "1" ]; then
-    iptables -N STARGATE_STUN
-    iptables -A STARGATE_STUN -p udp -m multiport --dports "$stun_ports_iptables" -j REJECT
+    iptables -N STARGATE_STUN || return 1
+    if [ "$netbird_proxy" = "1" ]; then
+      for cidr in 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16; do
+        iptables -A STARGATE_STUN -i "$netbird_interface" -d "$cidr" -j RETURN || return 1
+      done
+      iptables -A STARGATE_STUN -o "$netbird_interface" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN || return 1
+    fi
+    iptables -A STARGATE_STUN -p udp -m multiport --dports "$stun_ports_iptables" -j REJECT || return 1
   fi
   input_guard=0
   if firewall_setup_transparent_input_guard; then
@@ -188,12 +194,12 @@ firewall_apply_iptables() {
       iptables -I FORWARD 1 -i "$iface" -p udp --dport 443 -j STARGATE_QUIC
     fi
     if [ "$rules_block_stun" = "1" ]; then
-      iptables -I FORWARD 1 -i "$iface" -p udp -m multiport --dports "$stun_ports_iptables" -j STARGATE_STUN
+      iptables -I FORWARD 1 -i "$iface" -p udp -m multiport --dports "$stun_ports_iptables" -j STARGATE_STUN || exit 1
     fi
     if [ "$input_guard" = "1" ]; then
       iptables -I INPUT 1 -i "$iface" -p tcp --dport "$transparent_port" -j STARGATE_INPUT
     fi
-  done
+  done || return 1
   firewall_apply_ip6tables_guard
 }
 

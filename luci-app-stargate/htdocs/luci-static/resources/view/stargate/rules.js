@@ -212,7 +212,7 @@ return view.extend({
     var blockStun = s.option(form.Flag, 'block_stun', _('Block WebRTC STUN/TURN'));
     blockStun.default = '1';
     blockStun.rmempty = false;
-    blockStun.description = _('Reject LAN UDP to the STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) at the firewall, so a WebRTC page cannot learn the public IP of a directly forwarded device. STUN through the local SOCKS/HTTP proxy is proxied instead of rejected. Re-apply forwarding after changing this option.');
+    blockStun.description = _('Reject forwarded UDP to common STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) on managed LAN/NetBird interfaces. Other ports and router-originated traffic are not blocked. Using an HTTP/SOCKS proxy for web requests does not guarantee that WebRTC uses a remote proxy exit. Re-apply forwarding after changing this option.');
 
     return m.render();
   }

@@ -553,6 +553,12 @@ msgstr "私有 IP 直连"
 msgid "Block QUIC"
 msgstr "阻断 QUIC"
 
+msgid "Block WebRTC STUN/TURN"
+msgstr "阻断 WebRTC STUN/TURN"
+
+msgid "Reject forwarded UDP to common STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) on managed LAN/NetBird interfaces. Other ports and router-originated traffic are not blocked. Using an HTTP/SOCKS proxy for web requests does not guarantee that WebRTC uses a remote proxy exit. Re-apply forwarding after changing this option."
+msgstr "拒绝受管 LAN/NetBird 接口转发到常见 STUN/TURN 端口（3478-3481、5349-5350、19302-19309）的 UDP；不拦截其他端口或路由器自身发出的流量。网页使用 HTTP/SOCKS 代理不代表 WebRTC 一定走远端代理出口。修改后需要重新应用转发。"
+
 msgid "Reject UDP/443 so browsers and apps fall back from HTTP/3/QUIC to TCP/TLS. This can make proxy routing more predictable, but may reduce speed for services that benefit from QUIC."
 msgstr "拒绝 UDP/443，让浏览器和应用从 HTTP/3/QUIC 回退到 TCP/TLS。这样代理分流更可预测，但可能降低依赖 QUIC 的服务速度。"
 

@@ -62,6 +62,23 @@ reject_batch=1
 if firewall_apply_nft; then echo 'invalid nft batch accepted' >&2; exit 1; fi
 if grep -q '^-f\|^delete' "$test_dir/calls"; then echo 'modified nft on failed validation' >&2; exit 1; fi
 reject_batch=0
+# Test each switch independently so one feature cannot accidentally control both.
+for rules_block_stun in 0 1; do
+  for rules_block_quic in 0 1; do
+    firewall_apply_nft
+    if [ "$rules_block_stun" = 1 ]; then
+      grep -q 'Stargate STUN block' "$test_dir/batch"
+    elif grep -q 'Stargate STUN block' "$test_dir/batch"; then
+      echo 'disabled STUN generated nft rule' >&2; exit 1
+    fi
+    if [ "$rules_block_quic" = 1 ]; then
+      grep -q 'Stargate QUIC block' "$test_dir/batch"
+    elif grep -q 'Stargate QUIC block' "$test_dir/batch"; then
+      echo 'disabled QUIC generated nft rule' >&2; exit 1
+    fi
+    awk '/chain guard/ { guard=1 } guard && /Stargate overlay private bypass/ { bypass=1 } /Stargate STUN block/ && !bypass { exit 1 }' "$test_dir/batch"
+  done
+done
 netbird_proxy=0
 dns_hijack=0
 rules_block_quic=0
