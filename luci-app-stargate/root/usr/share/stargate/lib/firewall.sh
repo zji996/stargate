@@ -1,4 +1,12 @@
 # shellcheck shell=sh
+
+# WebRTC probes STUN/TURN over UDP to learn the client's public address. Standard
+# service ports: STUN/TURN 3478-3481, TURN over TLS/DTLS 5349-5350, Google STUN
+# 19302-19309. The nft set wants ranges with spaces, iptables' multiport needs the
+# colon form.
+stun_ports_nft="3478-3481, 5349-5350, 19302-19309"
+stun_ports_iptables="3478:3481,5349:5350,19302:19309"
+
 firewall_lan_ifaces() {
   ifaces="$(uci -q get network.lan.device 2>/dev/null || true)"
   if [ -z "$ifaces" ] && [ "$(uci -q get network.lan.type 2>/dev/null || true)" = "bridge" ] && ip link show br-lan >/dev/null 2>&1; then
@@ -73,6 +81,8 @@ firewall_clean_iptables() {
   iptables -X STARGATE_INPUT 2>/dev/null || true
   iptables -F STARGATE_QUIC 2>/dev/null || true
   iptables -X STARGATE_QUIC 2>/dev/null || true
+  iptables -F STARGATE_STUN 2>/dev/null || true
+  iptables -X STARGATE_STUN 2>/dev/null || true
   command -v ipset >/dev/null 2>&1 && ipset destroy STARGATE_DIRECT4 2>/dev/null || true
 }
 
@@ -140,6 +150,10 @@ firewall_apply_iptables() {
     fi
     iptables -A STARGATE_QUIC -p udp --dport 443 -j REJECT
   fi
+  if [ "$rules_block_stun" = "1" ]; then
+    iptables -N STARGATE_STUN
+    iptables -A STARGATE_STUN -p udp -m multiport --dports "$stun_ports_iptables" -j REJECT
+  fi
   input_guard=0
   if firewall_setup_transparent_input_guard; then
     input_guard=1
@@ -172,6 +186,9 @@ firewall_apply_iptables() {
     fi
     if [ "$rules_block_quic" = "1" ]; then
       iptables -I FORWARD 1 -i "$iface" -p udp --dport 443 -j STARGATE_QUIC
+    fi
+    if [ "$rules_block_stun" = "1" ]; then
+      iptables -I FORWARD 1 -i "$iface" -p udp -m multiport --dports "$stun_ports_iptables" -j STARGATE_STUN
     fi
     if [ "$input_guard" = "1" ]; then
       iptables -I INPUT 1 -i "$iface" -p tcp --dport "$transparent_port" -j STARGATE_INPUT
@@ -346,6 +363,7 @@ $direct_ip_return
     iifname { $iface_set } ip6 daddr { ::1/128, fc00::/7, fe80::/10, ff00::/8 } counter return comment "Stargate local IPv6"
     iifname { $iface_set } meta nfproto ipv6 counter reject comment "Stargate IPv6 guard"
     iifname { $iface_set } udp dport 443 counter reject comment "Stargate QUIC block"
+    iifname { $iface_set } udp dport { $stun_ports_nft } counter reject comment "Stargate STUN block"
   }
 }
 EOF
@@ -360,6 +378,9 @@ EOF
   fi
   if [ "$rules_block_quic" != "1" ]; then
     sed -i '/Stargate QUIC block/d' "$tmp_nft"
+  fi
+  if [ "$rules_block_stun" != "1" ]; then
+    sed -i '/Stargate STUN block/d' "$tmp_nft"
   fi
   rc=0
   if nft -c -f "$tmp_nft"; then
@@ -496,6 +517,7 @@ firewall_status_text() {
   printf 'Transparent: %s %s:%s\n' "$transparent_proxy" "$transparent_mode" "$transparent_port"
   printf 'DNS redirect: %s:%s\n' "$dns_hijack" "$dns_hijack_port"
   printf 'QUIC block: %s\n' "$rules_block_quic"
+  printf 'STUN block: %s\n' "$rules_block_stun"
   printf 'IPv6 guard: %s\n' "$ipv6_guard"
   printf 'LAN IPv6 policy: %s\n' "$lan_ipv6_policy"
   printf 'LAN IPv6 state: %s\n' "$(firewall_lan_ipv6_status)"
@@ -543,6 +565,6 @@ firewall_status_json() {
     direct_bypass_packets="$(firewall_nft_rule_packets "Stargate direct bypass")"
   fi
   managed_ifaces="$(firewall_managed_ifaces | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
-  message="Backend: $backend; Active: $active; LAN interfaces: $lan_ifaces; Managed interfaces: $managed_ifaces; NetBird proxy: $netbird_proxy ($netbird_interface); Transparent: $transparent_proxy $transparent_mode:$transparent_port; DNS redirect: $dns_hijack:$dns_hijack_port; Rule packets: DNS=$dns_packets transparent=$transparent_packets direct-bypass=$direct_bypass_packets; QUIC block: $rules_block_quic; IPv6 guard: $ipv6_guard; LAN IPv6 policy: $lan_ipv6_policy; LAN IPv6 state: $lan_ipv6_state; Proxy conflict: $proxy_conflict"
+  message="Backend: $backend; Active: $active; LAN interfaces: $lan_ifaces; Managed interfaces: $managed_ifaces; NetBird proxy: $netbird_proxy ($netbird_interface); Transparent: $transparent_proxy $transparent_mode:$transparent_port; DNS redirect: $dns_hijack:$dns_hijack_port; Rule packets: DNS=$dns_packets transparent=$transparent_packets direct-bypass=$direct_bypass_packets; QUIC block: $rules_block_quic; STUN block: $rules_block_stun; IPv6 guard: $ipv6_guard; LAN IPv6 policy: $lan_ipv6_policy; LAN IPv6 state: $lan_ipv6_state; Proxy conflict: $proxy_conflict"
   printf '{"backend":"%s","active":%s,"ipv6_guard":%s,"lan_ipv6_policy":"%s","dns_packets":%s,"transparent_packets":%s,"direct_bypass_packets":%s,"proxy_conflict":"%s","message":"%s"}' "$backend" "$active" "$ipv6_guard" "$(printf '%s' "$lan_ipv6_policy" | json_escape)" "$dns_packets" "$transparent_packets" "$direct_bypass_packets" "$(printf '%s' "$proxy_conflict" | json_escape)" "$(printf '%s' "$message" | json_escape)"
 }

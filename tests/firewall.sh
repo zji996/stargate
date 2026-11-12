@@ -28,6 +28,7 @@ dns_hijack=1
 dns_hijack_port=1053
 dns_ipv6_address=fd00::1
 rules_block_quic=1
+rules_block_stun=1
 tmp_prefix="$test_dir/stargate"
 reject_batch=0
 nft() {
@@ -54,6 +55,8 @@ if grep -q 'hook forward' "$test_dir/batch"; then
 fi
 grep -q 'Stargate overlay private bypass' "$test_dir/batch"
 grep -q '"br-lan", "wt0".*meta nfproto ipv6.*reject' "$test_dir/batch"
+grep -q 'udp dport 443 counter reject comment "Stargate QUIC block"' "$test_dir/batch"
+grep -q 'udp dport { 3478-3481, 5349-5350, 19302-19309 } counter reject comment "Stargate STUN block"' "$test_dir/batch"
 reject_batch=1
 : > "$test_dir/calls"
 if firewall_apply_nft; then echo 'invalid nft batch accepted' >&2; exit 1; fi
@@ -62,8 +65,9 @@ reject_batch=0
 netbird_proxy=0
 dns_hijack=0
 rules_block_quic=0
+rules_block_stun=0
 firewall_apply_nft
-if grep -q 'wt0\|dport 53\|QUIC block' "$test_dir/batch"; then echo 'disabled feature generated rules' >&2; exit 1; fi
+if grep -q 'wt0\|dport 53\|QUIC block\|STUN block' "$test_dir/batch"; then echo 'disabled feature generated rules' >&2; exit 1; fi
 allow_proxy_conflict=0
 STARGATE_ALLOW_PROXY_CONFLICT=0
 firewall_conflicting_proxy() { printf 'passwall2 enabled'; return 0; }

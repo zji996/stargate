@@ -209,6 +209,11 @@ return view.extend({
     blockQuic.rmempty = false;
     blockQuic.description = _('Reject LAN UDP/443 at the firewall so browsers and apps fall back from HTTP/3/QUIC to TCP/TLS. Re-apply forwarding after changing this option.');
 
+    var blockStun = s.option(form.Flag, 'block_stun', _('Block WebRTC STUN/TURN'));
+    blockStun.default = '1';
+    blockStun.rmempty = false;
+    blockStun.description = _('Reject LAN UDP to the STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) at the firewall, so a WebRTC page cannot learn the public IP of a directly forwarded device. STUN through the local SOCKS/HTTP proxy is proxied instead of rejected. Re-apply forwarding after changing this option.');
+
     return m.render();
   }
 });

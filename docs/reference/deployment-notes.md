@@ -135,6 +135,21 @@ redirect 模式只处理 IPv4 TCP。它不会代理普通 UDP，也不会代理 
 
 阻断 QUIC 不应影响其他 UDP 端口，也不应该把普通直连 IP 改成代理。NetBird、游戏、语音等依赖 UDP 的场景通常不建议启用 TProxy 兜全 UDP；当前更稳的默认方向是 redirect + 只阻断 UDP/443。
 
+### WebRTC 泄露
+
+只重定向 TCP 意味着 WebRTC 的 STUN/TURN 探测走直连：页面里的 JS 向 STUN 服务器发一个 UDP 包，服务器把源地址回给浏览器，页面就拿到了设备的家宽公网 IP，即使这次浏览本身走了代理。DNS 劫持、IPv6 guard 和 QUIC 阻断都挡不住它，因为它既不是 TCP 也不是 53/443。
+
+`rules.block_stun`（默认 `1`，LuCI “分流与规则 → Block WebRTC STUN/TURN”）在 guard 链里拒绝受管 LAN 接口发往 STUN/TURN 常见端口（`3478-3481`、`5349-5350`、`19302-19309`）的 UDP，与 QUIC 阻断同一层、同样只对转发流量生效。效果是浏览器的 srflx 候选拿不到，WebRTC 直接连不上而不是泄露地址。
+
+注意边界：
+
+- 走本机 SOCKS/HTTP 入站（`10818`/`10819`）的 STUN 是被代理的 UDP，不经过这条 guard，也没有泄露问题，所以这里不做拦截。
+- LAN 设备自己跑的 UDP 打洞类应用（NetBird、游戏、语音）如果正好使用这些端口，会一起被拒绝，需要时把该开关设 `0`。路由器自身 NetBird 的 STUN 走 OUTPUT，不受影响。
+- 这台是端口级阻断。自建 STUN 服务放在其他端口（例如 UDP/8080）仍可拿到地址；需要更强保证时在设备侧配置 Chrome `WebRtcIPHandlingPolicy=disable_non_proxied_udp` / Firefox `media.peerconnection.enabled=false`。
+- 阻断只挡住公网地址：浏览器仍能拿到 host 候选（局域网地址），Chrome 默认用随机 `.local` 名掩盖。
+
+验证方法：在一台受管 LAN 设备上向 `stun.l.google.com:19302` 发绑定请求，看返回的 `XOR-MAPPED-ADDRESS`。开关生效后应超时；关闭时应返回家宽公网地址。
+
 ## 防火墙经验
 
 防火墙后端自动优先 nftables，缺失时回退 iptables。不同 OpenWrt 固件可能实际只可用其中一种，实机判断应以 Stargate status 和系统命令结果为准。

@@ -168,4 +168,9 @@ block_quic.default = "1"
 block_quic.rmempty = false
 block_quic.description = ui_text("Reject LAN UDP/443 at the firewall so browsers and apps fall back from HTTP/3/QUIC to TCP/TLS. Re-apply forwarding after changing this option.", "在防火墙层拒绝局域网 UDP/443，让浏览器和应用从 HTTP/3/QUIC 回退到 TCP/TLS。修改后需要重新应用转发。")
 
+block_stun = s:option(Flag, "block_stun", translate("Block WebRTC STUN/TURN"))
+block_stun.default = "1"
+block_stun.rmempty = false
+block_stun.description = ui_text("Reject LAN UDP to the STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) at the firewall, so a WebRTC page cannot learn the public IP of a directly forwarded device. STUN through the local SOCKS/HTTP proxy is proxied instead of rejected. Re-apply forwarding after changing this option.", "在防火墙层拒绝局域网发往 STUN/TURN 端口（3478-3481、5349-5350、19302-19309）的 UDP，避免 WebRTC 页面拿到被直接转发设备的公网 IP。走本机 SOCKS/HTTP 代理的 STUN 会被正常代理，不受影响。修改后需要重新应用转发。")
+
 return m

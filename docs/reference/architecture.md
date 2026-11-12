@@ -104,7 +104,7 @@ Advanced 页的“转发配置”负责防火墙规则应用和清理。后端�
 
 透明代理启用时，`inbound.netbird_proxy` 默认 `1`，将 `inbound.netbird_interface`（默认 `wt0`）与 LAN 一起作为受管入口。关闭该选项只撤销 NetBird 接管，保留 LAN 透明代理。接口名独立于 LAN 配置，避免为了接管 VPN 而修改 `network.lan.device`。
 
-NetBird 入站访问其他私有 IPv4/IPv6 目标时先绕过，包括其他内网 DNS；访问本路由器的 DNS、公网 DNS 和 IPv4 TCP 时进入现有 DNS/代理分流。受管接口的公网 IPv6 被 guard 阻断，UDP/443 按 QUIC 开关处理，其他 UDP 不代理。NetBird ACL 和系统防火墙仍然负责入站授权；Stargate 不修改它们，部署时必须单独核对重定向后 INPUT 路径是否获准。
+NetBird 入站访问其他私有 IPv4/IPv6 目标时先绕过，包括其他内网 DNS；访问本路由器的 DNS、公网 DNS 和 IPv4 TCP 时进入现有 DNS/代理分流。受管接口的公网 IPv6 被 guard 阻断，UDP/443 按 QUIC 开关处理，STUN/TURN 端口按 WebRTC 开关处理，其他 UDP 不代理。NetBird ACL 和系统防火墙仍然负责入站授权；Stargate 不修改它们，部署时必须单独核对重定向后 INPUT 路径是否获准。
 
 这只提供数据面接管，不发布 NetBird exit node、不替客户端选择出口，也不改变 NetBird Auto Apply。当前出口设计与未完成验收见 [NetBird 出口设计](netbird-exit-node.md)。nft 后端将校验通过的删除旧表和新建表合并为一个事务，校验失败时保留原表；iptables 后端目前仍按既有链更新流程执行。
 
