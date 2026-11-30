@@ -20,6 +20,10 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 		/etc/init.d/stargate-dedup stop >/dev/null 2>&1 || true
 		/etc/init.d/stargate-dedup disable >/dev/null 2>&1 || true
 	}
+	[ -x /etc/init.d/stargate-xray ] && {
+		/etc/init.d/stargate-xray stop >/dev/null 2>&1 || true
+		/etc/init.d/stargate-xray disable >/dev/null 2>&1 || true
+	}
 	[ -x /etc/init.d/stargate ] && {
 		/etc/init.d/stargate stop >/dev/null 2>&1 || true
 		/etc/init.d/stargate disable >/dev/null 2>&1 || true

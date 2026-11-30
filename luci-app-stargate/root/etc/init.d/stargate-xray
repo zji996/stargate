@@ -1,6 +1,6 @@
 #!/bin/sh /etc/rc.common
 
-START=98
+START=94
 STOP=21
 USE_PROCD=1
 
@@ -36,6 +36,7 @@ start_service() {
   "$command" run -test -config "$config" >/dev/null || return 1
   procd_open_instance
   procd_set_param command "$command" run -c "$config"
+  procd_set_param env GOGC=30
   procd_set_param limits nofile="1000000 1000000"
   procd_set_param respawn 3600 5 5
   procd_set_param stdout 1

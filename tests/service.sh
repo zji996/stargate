@@ -14,8 +14,12 @@ do
     exit 1
   }
 done
-grep -Fq 'START=98' "$repo_dir/luci-app-stargate/root/etc/init.d/stargate-xray" || {
-  echo "missing START=98 in stargate-xray init" >&2
+grep -Fq 'START=94' "$repo_dir/luci-app-stargate/root/etc/init.d/stargate-xray" || {
+  echo "missing START=94 in stargate-xray init" >&2
+  exit 1
+}
+grep -Fq 'GOGC=30' "$repo_dir/luci-app-stargate/root/etc/init.d/stargate-xray" || {
+  echo "missing GOGC=30 in stargate-xray init" >&2
   exit 1
 }
 sh -n "$repo_dir/luci-app-stargate/root/etc/init.d/stargate-xray"

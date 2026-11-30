@@ -41,7 +41,8 @@ list_shell_scripts() {
     luci-app-stargate/root/usr/share/stargate/dedup.sh \
     luci-app-stargate/root/usr/share/stargate/remote-control.sh \
     luci-app-stargate/root/etc/init.d/stargate \
-    luci-app-stargate/root/etc/init.d/stargate-dedup
+    luci-app-stargate/root/etc/init.d/stargate-dedup \
+    luci-app-stargate/root/etc/init.d/stargate-xray
   do
     printf '%s\n' "$file"
   done
