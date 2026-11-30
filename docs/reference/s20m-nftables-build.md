@@ -91,7 +91,7 @@ WSL 环境里如果 `PATH` 带有 `/mnt/c/Program Files/...` 之类 Windows 路�
 
 ```sh
 cd tmp/build/s20m-nftables/source
-env PATH='/home/zji/.nvm/versions/node/v24.15.0/bin:/home/zji/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/wsl/lib' \
+env PATH="$HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/wsl/lib" \
   DOWNLOAD_MIRROR='https://sources.cdn.openwrt.org;https://sources.openwrt.org' \
   make -j"$(nproc)" V=s
 ```

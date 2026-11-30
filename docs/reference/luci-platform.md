@@ -4,16 +4,17 @@
 
 第一版 LuCI 前端只做“能稳定生成、检查、应用 sing-box 配置”的最小平台，不复刻 PassWall2 的完整复杂度。
 
-当前包含：
+当前包含 9 个页面：
 
-- Overview：较大的状态面板、本机出口连通性测试和勾选式启用入口。本机代理只启用 SOCKS/HTTP；透明代理必须先勾选本机代理后才能勾选，并额外启用 sing-box `redirect` 或 `tproxy` 入站，默认 `redirect`。
-- Node：轻量节点列表、手动添加节点、通过 `anytls://` 链接添加节点、行内使用节点、弹窗编辑节点，以及本机 SOCKS/HTTP 入站。
-- DNS：直连 TCP DNS + 远端 DoH 的基础组合。
-- Rules：基于 Loyalsoldier 基础规则的黑名单/白名单分流，并支持少量用户直连/代理域名覆盖。
-- Advanced：透明代理转发配置，集中放置会写 nftables/iptables 的应用和清理动作。
+- Overview：精简状态面板、运行中走本地 HTTP 代理的连通性测试与勾选式启用入口。本机代理启用 SOCKS/HTTP；透明代理必须先勾选本机代理后才能勾选，并额外启用 sing-box `redirect` 入站（不支持且后端会拒绝 `tproxy`）。保存配置通过 `ucitrack/luci-app-stargate.json` 走标准 `/etc/init.d/stargate reload` → `apply-runtime` 单一路径。
+- Node：出站节点池（手动添加 AnyTLS、通过 `anytls://` 链接添加、行内使用节点、弹窗编辑/删除）与解耦的“分流与入站端口”（主入站配置与辅助节点独立分流端口、自动端口推荐与冲突拦截）。
+- DNS：直连 TCP DNS + 远端 DoH 的基础组合，按分流模式自动决定兜底，本地域名显式交回 dnsmasq。
+- Rules：基于 Loyalsoldier clash-rules + MetaCubeX GeoIP `.srs` 的黑名单/白名单分流、少量用户直连/代理域名与 IP 覆盖、QUIC/WebRTC STUN 阻断开关及策略测试。
+- Advanced：透明代理转发配置（nftables 优先、iptables 回退）与受管 NetBird 接口设置，集中放置转发应用、状态查看与清理动作。
 - Deduplication：去重编解码开关、设备（IP/网段）、目标域名和运行状态；收窄目标保留现有 CA，通过独立事务入口应用。二进制仍须单独安装，详见 [去重加速](dedup.md)。
-- Maintenance：分为 `sing-box 设置` 和 `备份还原` 两块；前者保留 sing-box 执行文件路径和未来组件升级占位，后者参考 PassWall2 体验提供备份还原、恢复默认配置和生成配置回滚。
-- Logs：最近的 Stargate 和 sing-box 日志。
+- Remote access：可选 AnyTLS 远程访问页面，管理固定通道、发布服务、访客授权与本地入口，详见 [AnyTLS 远程访问](remote-access.md)。
+- Maintenance：分为 `sing-box 设置` 和 `备份还原` 两块；前者支持执行文件路径设置与 `sing-box` 二进制原子升级/回滚（校验 overlay 空间、压缩回滚副本、可选远控配置检查、失败自动恢复旧二进制），后者提供配置与规则备份还原（严检 manifest/路径/UCI 语法与失败回滚）、恢复默认配置和生成配置回滚。
+- Logs：最近的 Stargate 和 sing-box 日志（默认过滤直连超时噪声并清理 ANSI 颜色码，保留原始日志视图）。
 
 未配置当前节点时，Overview 会提示先配置当前节点。回滚动作不依赖当前节点，因为它恢复的是上一份已校验过的正式配置。init 脚本也会在启动前检查当前节点，避免通过 LuCI 之外的路径启动一个没有节点的 sing-box 服务。
 
@@ -22,7 +23,7 @@
 LuCI 页面使用英文作为源码默认语言，并通过 LuCI gettext 机制提供翻译：
 
 - `po/templates/stargate.pot`：翻译模板。
-- `po/zh-cn/stargate.po`：简体中文翻译。
+- `po/zh-cn/stargate.po`：简体中文翻译（另提供 `po/zh_Hans` 符号链接以兼容新版 OpenWrt LuCI 构建体系）。
 
 页面语言跟随 OpenWrt 的 LuCI 语言设置。当前目标是原生支持中英文切换，后续增加其他语言时只需补对应 `po/<lang>/stargate.po`。
 
@@ -94,8 +95,8 @@ Node 页参考 PassWall2 的节点列表体验，但第一版范围更窄：
 - 支持在节点列表行中打开弹窗编辑节点。
 - 支持通过列表行的单选状态和“使用此节点”按钮把节点设为当前使用节点。
 - 支持删除节点。
-- “使用”节点只复制到 `config node 'node'`，不会自动启动服务，也不会自动应用透明代理。
-- 添加/编辑弹窗可为节点开启独立端口（`enable_port`、`socks_port`、`http_port`、`listen`），列表行显示 `SOCKS: 端口` / `HTTP: 端口` 标签；后端 `node-list` 输出 12 列（追加 `enable_port`、`socks_port`、`http_port`、`listen`），`status` JSON 增加 `aux_nodes`（含 `outbound`，复用主节点时为 `anytls-out`）。JS view 的 Node 页只暴露独立端口字段，节点本身仍通过后端动作增删改。
+- “使用”节点会复制到 `config node 'node'`；当 `global.enabled=1` 时后端 `node-use` 会立即执行 `apply-runtime` 同步运行配置与服务，失败时恢复原主节点 UCI 并重新同步旧运行态，避免页面选择与 sing-box 实际出口分裂；当服务未启用（`global.enabled=0`）时仅保存 UCI。
+- 节点卡片与独立入站端口已解耦：节点编辑弹窗仅维护出口凭据，节点下方提供独立的“分流与入站端口”卡片管理主入站及辅助节点独立端口（`enable_port`、`socks_port`、`http_port`、`listen`、`port_label`），支持 `node-next-ports` 自动错开推荐端口对与实时冲突校验；后端 `node-list` 输出 13 列（依次追加 `enable_port`、`socks_port`、`http_port`、`listen`、`port_label`），`status` JSON 包含 `aux_nodes`（含 `outbound`，复用主节点时为 `anytls-out`）。
 
 暂不支持订阅、批量导入、多协议转换、分组拖拽、自动测速排序。VLESS、Trojan、VMess 等协议应等后端生成器真正支持后再开放，避免 UI 看起来支持但运行层不可用。
 
@@ -153,15 +154,13 @@ Stargate 默认使用 `/usr/bin/sing-box`，也就是 OpenWrt 系统已安装的
 "default_domain_resolver": "direct-dns"
 ```
 
-Overview 的 Baidu / Google / GitHub 测试用于检查路由器本机出口连通性，故意不走 Stargate SOCKS/HTTP 代理。代理节点连通性应后续单独做成节点测试。
+Overview 的 Baidu / Google / GitHub 连通性检测采用保守且明确语义的实现：
 
-连通性检测参考了 PassWall2 的点击式检测体验，但实现上做了更保守的调整：
-
+- Stargate 未运行时直接返回未运行提示，不冒充代理连通。
+- Stargate 运行时通过本地 HTTP 入站（`--proxy http://<http_listen>:<http_port>`，监听 `0.0.0.0`/`::` 时自动回落到 `127.0.0.1`）发起探测，只验证节点与本机代理可达性，不把“防火墙表存在”误标为已经过 LAN 透明代理；透明转发是否真正承载 LAN 流量应结合 `firewall-status` 规则计数与局域网设备实测确认。
 - 页面只传固定目标 `baidu`、`google`、`github`，后端映射 URL，不接受任意 URL。
-- `curl` 使用 `--noproxy '*'`，避免被环境变量代理影响。
 - 使用 GET 请求和跳转跟随，不依赖部分站点可能不稳定的 HEAD 行为。
-- 返回 HTTP 状态、总耗时、DNS/TCP/TLS 阶段耗时，以及 `ip route get` 看到的 `dev` / `src`。
-- 这样在 Tailscale、策略路由、多 WAN 或默认路由变化后，页面能看出本机实际出口，而不是只显示一个模糊失败。
+- 返回 HTTP 状态、总耗时、DNS/TCP/TLS 阶段耗时，以及 `ip route get` 看到的 `dev` / `src`，便于排查路由与出口变化。
 
 ## DNS 设计
 
@@ -190,7 +189,7 @@ LuCI 页面不再要求用户手工拼协议、服务器和 DoH path。直连 DN
 - 用户自定义直连域名：生成优先 route rule，出站为 `direct`
 - 用户自定义代理域名：生成优先 route rule，出站为 `anytls-out`
 - 用户自定义直连/代理 IP：作为少量例外覆盖；基础 CIDR 与 GeoIP 规则已经覆盖常见直连和代理 IP 段
-- 匹配顺序：私有 IP 直连、用户直连、用户代理、上游直连、GeoIP 直连、上游代理、GeoIP 代理
+- 匹配顺序（与 [架构](architecture.md#规则策略) 一致）：私网 IP 与本地域名直连 → 用户直连域名/IP → 用户代理域名/IP（按入站分派）→ 内置代理补丁、上游代理与 GeoIP 代理（按入站分派，上游与直连冲突时 proxy 优先）→ 上游直连与 GeoIP 直连（全局直连）→ 未命中域名时按模式 DNS 兜底解析后复判私网/用户 IP/基础及 GeoIP IP → 模式兜底
 - 黑名单模式：未命中默认 `direct`
 - 白名单模式：未命中默认 `anytls-out`
 

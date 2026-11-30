@@ -89,7 +89,7 @@ UCI `stargate.dedup` 段，一般不需要改：
 - 凭据是 `reverse.auth`（`main:<密码>`），即 sing-box `dedup-in` 已有 `main` 用户，不新增秘密；文件 0600，只有 root 可读。
 - 只转发名单内主机的 443 端口，不能当作通用 HTTP 代理。
 - 解码端没列这个主机时，前端仍经同一 anytls 出口把请求发出去，只是不去重；解码端加上后 5 秒内自动切换。
-- 8.12 到 8.1 这一跳是局域网明文，API key 明文经过局域网。
+- 发起方到路由器这一跳是局域网明文，API key 明文经过局域网。
 
 **开启反向入口 = 一次前端交接。** `reverse_listen` 出现在前端参数里，procd 的实例名随之改变，所以设置或清空它都会起新实例（旧实例 `-linger` 3 秒后退出，`sing-box` 不重启、CA 不动）：
 
@@ -135,8 +135,8 @@ base_url = http://10.0.0.1:10863/api.example.com/v1
 
 先在发起方上用 `curl -sS -o /dev/null -w '%{http_code}\n' http://10.0.0.1:10863/api.example.com/v1/models` 确认返回与直连一致（通常是 401），再改后台。此时链路已经可用；DMIT 解码端名单加上这个主机后才会去重：
 
-1. 8.1：`/usr/share/stargate/dedup.sh reverse add api.example.com`（SIGHUP，前端不重启）。
-2. DMIT：`/etc/anytls/dedup-domains` 加一行，`systemctl reload anytls-dedup`（SIGHUP，解码端不重启，缓存保留）。
+1. 路由器：`/usr/share/stargate/dedup.sh reverse add api.example.com`（SIGHUP，前端不重启）。
+2. 出口服务器：`/etc/anytls/dedup-domains` 加一行，`systemctl reload anytls-dedup`（SIGHUP，解码端不重启，缓存保留）。
 3. 发起方后台改该账号 `base_url`。
 
 第 2 步可以晚做：只做 1、3 时请求经同一 anytls 出口但不经去重。
@@ -177,9 +177,9 @@ WSL 系统 DNS 经 Windows 隧道返回过错误地址；直接查询路由器�
 
 当时 6.1 的真实出口尚无解码端，实际 OpenAI 流量仍原样转发。生产启用见下节。
 
-## 2026-10-22：8.1 生产启用
+## 2026-10-22：生产路由器启用
 
-生产路由器（GL-MT6000，OpenWrt 24.10.0-rc2，sing-box 1.13.11），主节点与专用端口 `dmit-69` 都指向已部署解码端的 DMIT `69.63.200.32`。设备只选 Sub2API 主机，其 OpenAI OAuth 账号有直连（经透明代理）和经 `dmit-69` HTTP 端口两种，都进入 `main` 通道。
+生产路由器（GL-MT6000，OpenWrt 24.10.0-rc2，sing-box 1.13.11），主节点与专用端口均指向已部署解码端的出口服务器（例如 `203.0.113.10`）。设备只选 Sub2API 主机，其 OpenAI OAuth 账号有直连（经透明代理）和经专用 HTTP 端口两种，都进入 `main` 通道。
 
 部署：
 

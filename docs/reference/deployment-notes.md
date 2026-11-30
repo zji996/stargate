@@ -42,15 +42,16 @@ sing-box version
 
 仓库文件对应目标路径：
 
-- `luci-app-stargate/root/*` 展开到 `/`。
+- `luci-app-stargate/root/*` 展开到 `/`（含 `/etc/init.d/stargate`、`/etc/init.d/stargate-dedup`、`/usr/share/ucitrack/luci-app-stargate.json`、`/usr/share/luci/menu.d/`、`/usr/share/rpcd/acl.d/` 及 `/usr/share/stargate/`）。
 - `luci-app-stargate/htdocs/*` 展开到 `/www`。
 - `luci-app-stargate/luasrc/*` 展开到 `/usr/lib/lua/luci`。
-- `po/zh-cn/stargate.po` 编译为 `stargate.zh-cn.lmo` 后放到 `/usr/lib/lua/luci/i18n/`。
+- `po/zh-cn/stargate.po` 编译为 `stargate.zh-cn.lmo` 后放到 `/usr/lib/lua/luci/i18n/`（通过 OpenWrt SDK 打包时 `po/zh_Hans` 符号链接同步兼容新版 LuCI 构建）。
 
 部署后设置可执行权限并刷新 LuCI：
 
 ```sh
-chmod 755 /etc/init.d/stargate /usr/share/stargate/stargate.sh
+chmod 755 /etc/init.d/stargate /etc/init.d/stargate-dedup \
+  /usr/share/stargate/stargate.sh /usr/share/stargate/dedup.sh /usr/share/stargate/remote-control.sh
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache* /tmp/luci-cache /tmp/rpcdcache
 /etc/init.d/rpcd restart
 /etc/init.d/uhttpd restart
@@ -69,32 +70,31 @@ grep -R "admin/services/stargate\|Stargate" /tmp/luci-indexcache* /tmp/luci-modu
 
 ## 推荐启用顺序
 
-1. 只配置节点，不启用透明代理。
-2. 保存 Overview 配置；保存动作只写 UCI，不启动服务或应用转发。
-3. 需要测试 Stargate 时，再显式执行 `/usr/share/stargate/stargate.sh start`，确认只监听本机 SOCKS/HTTP。
-4. 确认 Overview 中 Baidu、Google、GitHub 检测能体现本机代理路径。
-5. 在 Rules 页更新基础规则。
-6. 用 Rules 页测试策略确认常见目标：
+当前 LuCI 保存通过唯一标准路径 `/usr/share/ucitrack/luci-app-stargate.json` 触发 `/etc/init.d/stargate reload` → `apply-runtime`（已移除 Overview 页面重复钩子，并由后端互斥锁串行化）；`/etc/init.d/stargate start` 会先检查 `global.enabled` 与活动节点，启动 `sing-box` 后应用防火墙规则（失败则清理并报错）。因此请按以下顺序渐进启用：
+
+1. 先在 Node 页添加并选定活动节点，此时保持 Overview 的“启用本机代理”和“启用透明代理”均为关闭。
+2. 在 Rules 页更新基础规则，确认 `direct.srs`、`proxy.srs` 与 GeoIP `.srs` 就绪。
+3. 在 Overview 勾选“启用本机代理”（保持“启用透明代理”关闭）并点击保存并应用；`ucitrack` 会经 `reload` → `apply-runtime` 启动仅监听本机 SOCKS/HTTP 的 `sing-box`。
+4. 在 Overview 执行 Baidu、Google、GitHub 检测（运行中走本地 HTTP 入站），确认节点与本机代理可达。
+5. 用 Rules 页策略测试确认常见目标：
    - `baidu.com` 应为 Direct。
    - `google.com`、`chatgpt.com`、`github.com` 应按规则走 Proxy 或预期路径。
    - 直接测试 Google、Meta、Twitter/X、Telegram 的 IP 时，应优先由 GeoIP proxy rule-set 或内置补丁命中。
-7. 确认 PassWall2、PassWall、OpenClash 等其他透明代理已停用后，再勾选透明代理并显式应用转发规则。
-8. 从局域网设备访问国内站、海外站、游戏或组网服务，观察是否符合“命中 Proxy 才代理，直连目标保持直连”。
+6. 确认 PassWall2、PassWall、OpenClash 等其他透明代理已停用后，再在 Overview 勾选“启用透明代理”并保存应用（或使用 `stargate.sh start-transparent redirect`）。
+7. 从局域网设备访问国内站、海外站、游戏或组网服务，结合 `firewall-status` 规则计数确认是否符合“命中 Proxy 才代理，直连目标保持直连”。
 
-透明代理默认不启用。只有本机代理已经启用后，才应该允许透明代理生效。保存 UCI 不等于运行态切换；关闭运行态应显式执行 `/usr/share/stargate/stargate.sh stop`，它会停止服务、禁用 init 自启并清理 Stargate 防火墙规则。
+透明代理默认关闭，必须先启用本机代理才允许启用透明代理。关闭本机代理并保存应用（或执行 `/usr/share/stargate/stargate.sh stop`）会经 `apply-runtime` 停止服务、禁用 init 自启并清理 Stargate 防火墙规则。
 
-## 2026-05-12 断网复盘
+## 2026-05-12 断网复盘（历史经验与当前收敛机制）
 
-本次实机问题的直接风险点是 LuCI 保存路径过于激进：Overview 的 Save & Apply 和 CBI fallback 的 `on_after_commit` 会立即调用 `apply-runtime`，init `reload` 也会按 UCI 自动同步运行态。只要页面里留下了 `transparent_proxy=1`，一次普通保存就可能启动 Stargate 并应用透明转发。
+早期版本曾在实机上触发过一次断网：当时 Overview 的前端/CBI 钩子与 init reload 双重调用 `apply-runtime`，且透明转发前缺少与其他透明代理的冲突拦截。当 UCI 残留 `transparent_proxy=1` 且 PassWall2 仍在接管 DNS 与转发时，一次普通保存会抢占 LAN 侧 TCP/DNS 入口，导致国内站解析或直连异常。
 
-透明转发本身会接管 LAN 侧 TCP、DNS 53、IPv6 guard 和 UDP/443 QUIC 阻断；当 PassWall2 已经在管理 DNS、nftables 和 xray 转发时，两个透明代理同时抢入口，国内域名解析和直连流量就可能被送进 Stargate 的未稳定规则或节点路径，表现为国内站无法访问。
+当前已通过收敛机制消除该类风险：
 
-修复方向：
-
-- LuCI 保存只写 UCI，不再自动启动、停止或应用转发。
-- init `reload` 不再调用 `apply-runtime`，init `start` 不再自动应用防火墙规则。
-- 透明转发应用前只读检测 PassWall2、PassWall、OpenClash 等冲突代理，默认拒绝共存。
-- `global.auto_start=0` 保持默认，显式启动不会自动打开开机自启。
+- **单一标准触发**：移除 Overview 页面级重复提交钩子，仅保留 `ucitrack/luci-app-stargate.json` → `/etc/init.d/stargate reload` → `apply-runtime`，并由互斥锁避免并发应用竞态。
+- **开关与节点前置保护**：`global.enabled` 与 `inbound.transparent_proxy` 均默认关闭；`init.d/stargate start` 在 `global.enabled=0` 时直接清理 Stargate 防火墙并退出，未配置节点时拒绝启动。
+- **冲突自动拒绝**：透明转发应用前只读检测 PassWall2、PassWall、OpenClash 等已启用或运行状态，默认拒绝共存（除非显式设置 `safety.allow_proxy_conflict=1` 或 `STARGATE_ALLOW_PROXY_CONFLICT=1`）。
+- **失败回滚**：配置校验、服务启动或防火墙预检任一步失败时，恢复旧配置/旧表或回滚透明代理状态，避免半成功接管。
 
 ## 规则和 GeoIP
 
@@ -170,7 +170,7 @@ Stargate 的 nft PREROUTING 使用 `dstnat - 10`。一些固件会创建 `inet d
 
 iptables 和 nft 后端都必须保护透明代理入站端口，拒绝受管设备直接访问路由器自身的 transparent port。正常 REDIRECT 流量的原始目标不是该端口；nft 后端在 NAT 之后依据 `ct status dnat` 放行真实重定向连接，再拒绝没有 DNAT 状态的直连。缺少这层保护时，sing-box 可能把路由器自身的透明端口继续作为原目标递归拨号，短时间耗尽文件描述符。procd 实例同时显式设置与系统 sing-box 包一致的 `nofile` 高限额，但它只是正常并发余量，不能代替入口保护。
 
-如果上游网络通过 NAT 或静态路由提供额外私网网段，例如 `192.168.8.0/24`，应确认该网段在 `STARGATE_DIRECT4` 直连集合中，并用 `ip route get` 验证它走普通上游路由而不是透明代理或已卸载的组网接口。
+如果上游网络通过 NAT 或静态路由提供额外私网网段，例如 `10.20.0.0/24`，应确认该网段在 `STARGATE_DIRECT4` 直连集合中，并用 `ip route get` 验证它走普通上游路由而不是透明代理或已卸载的组网接口。
 
 ## 日志判断
 

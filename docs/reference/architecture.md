@@ -34,13 +34,18 @@ PassWall2 功能很完整，但它同时管理订阅、DNS、FakeDNS、透明代
 
 主代理仍沿用既有脚本与 LuCI 结构，可选远程访问组件放在 `tools/remote-access/`，不拆 `apps/` 或 `packages/`。
 
-- `scripts/stargate.sh`：当前唯一业务脚本，负责安装服务、解析 AnyTLS URI、生成配置、校验、启动、停止、状态查看和卸载。
-- `luci-app-stargate/`：第一版 OpenWrt LuCI 管理前端包，负责 UCI 配置、页面、服务入口和配置生成后端。LuCI 后端统一入口是 `root/usr/share/stargate/stargate.sh`，具体实现按 common、nodes、rules、config、firewall、maintenance 拆到 `root/usr/share/stargate/lib/*.sh`。
-- `manage.sh`：本地开发检查入口，只做命令路由。
-- `tools/remote-access/`：显式安装的 AnyTLS 远程访问组件，包含控制端、映射同步程序、frp 集成与独立服务安装器。
-- `tools/dedup/build.sh`：从固定的 anytls-go 上游提交构建去重前端 `stargate-dedup`，仓库不保存其源码。开关见 [去重加速](dedup.md)。
-- `examples/anytls.json`：结构化节点配置方向示例。
-- `docs/current.md`：当前协作上下文。
+- `luci-app-stargate/`：OpenWrt LuCI 管理前端包，包含 UCI 配置、9 个 LuCI 页面（JS view + Lua CBI fallback）、`ucitrack` 保存触发、procd 服务与配置生成后端。LuCI 后端统一入口是 `root/usr/share/stargate/stargate.sh`，具体实现按 common、nodes、rules、rules_update、config、service、firewall、maintenance 拆到 `root/usr/share/stargate/lib/*.sh`，另含 `dedup.sh` 与 `remote-control.sh`。
+- `scripts/stargate.sh`：独立最小 CLI 脚本，面向无 LuCI 场景，负责安装服务、解析 AnyTLS URI、生成配置、校验、启动、停止、状态查看和卸载。
+- `manage.sh`：本地开发与 CI 统一验证门禁入口（支持 `--strict`）。
+- `tools/remote-access/`：显式安装的 AnyTLS 远程访问组件，包含 Go 控制端、映射同步程序、frp 集成与独立服务安装/回滚器。
+- `tools/dedup/`：去重加速工具链（`build.sh` 从固定 anytls-go 上游提交构建前端，`ca-sync.sh` 负责设备侧 CA 同步，`upgrade.sh` 负责滚动升级与回滚），仓库不保存去重源码。开关见 [去重加速](dedup.md)。
+- `tools/macos-preview/`：Mac 七页离线交互原型、设计与 Playwright 回归脚本。
+- `tools/s20m-nftables/`：S20M/S20L nftables 固件适配配置与刷后校验脚本。
+- `tools/po2lmo.py`：LuCI `.po` 到 `.lmo` 翻译编译脚本。
+- `tests/`：本地自动化回归测试套件。
+- `examples/anytls.json`：历史参考配置示例。
+- `docs/current.md`：当前协作上下文与能力基线。
+- `docs/changelog.md`：脱敏后的历史实机部署与排障归档。
 - `docs/roadmap.md`：未来方向。
 - `docs/reference/`：当前真实架构、LuCI 平台、实机部署经验和命名边界。
 - `third_party/openwrt-passwall2`：PassWall2 参考仓库，只读参考。
@@ -94,7 +99,7 @@ LuCI 版后端还提供两个显式启动动作：
 
 这两个动作都会先生成、校验并应用配置；服务重启失败时会恢复上一份备份配置。透明代理动作会尝试应用 Stargate 自己的防火墙规则；规则失败时会清理并回滚透明代理 UCI 状态。Stargate 不修改 dnsmasq 或 DHCP。
 
-LuCI Overview 的保存动作和 init 脚本 reload 都走 `apply-runtime`，init 启动时也会先读取 `global.enabled`。这保证页面勾选状态、服务运行状态和开机自启状态一致，避免只保存 UCI 但运行中的 sing-box 或透明代理规则没有被撤销。
+LuCI 保存配置后通过唯一标准路径 `usr/share/ucitrack/luci-app-stargate.json` 触发 `/etc/init.d/stargate reload` → `apply-runtime`（已移除 Overview 页面的重复钩子），由互斥锁串行化保护；init 启动时也会先读取 `global.enabled`。这保证页面勾选状态、服务运行状态和开机自启状态一致，避免双触发竞态或只保存 UCI 却未同步运行态与防火墙规则。
 
 Stargate 的 procd 实例显式设置 `nofile=1000000`，与设备自带 sing-box init 的限额保持一致。透明代理连接会同时占用入站、出站和 splice 管道描述符；防火墙入口保护仍是首要防线，高限额只用于承受正常并发，不能替代环路阻断。
 
@@ -110,7 +115,7 @@ NetBird 入站访问其他私有 IPv4/IPv6 目标时先绕过，包括其他内�
 
 ### LuCI 交互边界
 
-CBI 页面通过 `luci.model.stargate.common` 引入共用模板和 `stargate-cbi.js`，集中处理 POST 动作、文件上传反馈、移动端弹窗和键盘焦点。修改配置后由 LuCI 正常提交并触发 procd reload，页面不在提交前抢先应用旧配置。上传控件使用独立 FormData 请求，避免在 LuCI 主表单内嵌套 form。
+CBI 页面通过 `luci.model.stargate.common` 引入共用模板和 `stargate-cbi.js`，集中处理 POST 动作、文件上传反馈、移动端弹窗和键盘焦点。修改配置后由 LuCI 正常提交，通过 `ucitrack` 触发 `/etc/init.d/stargate reload` → `apply-runtime`，页面不在提交前抢先应用旧配置或重复调用 `apply-runtime`。上传端点在写入临时文件前先校验请求方法与 CSRF token，避免未鉴权写入 `/tmp`，并通过独立 FormData 请求避免在 LuCI 主表单内嵌套 form。
 
 ## 命名边界
 
@@ -188,10 +193,15 @@ guard 不放在 FORWARD，避免 NetBird 自动插入的放行规则抢先结束
 
 ## 测试策略
 
-本机测试优先级：
+本地与 CI 统一通过 `sh manage.sh check`（CI 使用 `sh manage.sh check --strict`）执行自动化门禁，覆盖：
 
-- shell 语法检查。
-- AnyTLS URI 解析样例测试。
-- 生成 JSON 后用 `sing-box check` 校验。
-- 在 OpenWrt 上只启动 `127.0.0.1` SOCKS/HTTP 入站，使用 `curl --socks5-hostname 127.0.0.1:10808` 验证，不接管全局网络。
-- 对透明代理和 DNS 接管功能，必须先做 dry-run 和回滚测试，再允许进入默认菜单。
+- Shell 语法检查（`sh -n`）、`shellcheck -S error`、Python `py_compile`、Lua 与 JS 语法检查。
+- 回归测试套件（`tests/*.sh`：AnyTLS URI 与节点管理、分流规则、nftables/iptables 防火墙、服务启停、去重开关/init/reverse/CA 同步）。
+- Markdown 相对链接校验、全仓 JSON 校验、i18n 编译检查与敏感信息扫描。
+- `tools/remote-access/` Go 单元测试与 bubblewrap 隔离安装/升级/回滚测试。
+
+OpenWrt 实机验证原则：
+
+- 生成 JSON 后先用 `sing-box check` 校验。
+- 首次上线先启用 `127.0.0.1` SOCKS/HTTP 入站，使用 `curl --socks5-hostname 127.0.0.1:10808` 验证，不默认接管全局网络。
+- 透明代理与 DNS 接管必须先通过防火墙预检与冲突检测，并保留失败回滚路径。
