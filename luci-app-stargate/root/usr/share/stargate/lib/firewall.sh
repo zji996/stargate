@@ -487,6 +487,7 @@ firewall_apply() {
   firewall_require_no_proxy_conflict || return 1
   validate_config || return 1
   apply_config || return 1
+  sync_xray_service || return 1
   STARGATE_SKIP_INIT_FIREWALL=1 restart_service_with_rollback || return 1
   firewall_apply_rules || return 1
 }

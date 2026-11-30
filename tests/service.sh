@@ -6,13 +6,19 @@ limit='procd_set_param limits nofile="1000000 1000000"'
 
 for file in \
   "$repo_dir/luci-app-stargate/root/etc/init.d/stargate" \
+  "$repo_dir/luci-app-stargate/root/etc/init.d/stargate-xray" \
   "$repo_dir/scripts/stargate.sh"
 do
   grep -Fq "$limit" "$file" || {
-    echo "missing sing-box open-file limit: $file" >&2
+    echo "missing open-file limit: $file" >&2
     exit 1
   }
 done
+grep -Fq 'START=98' "$repo_dir/luci-app-stargate/root/etc/init.d/stargate-xray" || {
+  echo "missing START=98 in stargate-xray init" >&2
+  exit 1
+}
+sh -n "$repo_dir/luci-app-stargate/root/etc/init.d/stargate-xray"
 
 # Ensure default config and reset_defaults stay in sync (block_stun, netbird, dedup, no dns.final).
 grep -Fq "option block_stun '1'" "$repo_dir/luci-app-stargate/root/etc/config/stargate"
@@ -491,5 +497,287 @@ sh -eu -c '
   install_init 1
   grep -Fq "nofile=\"1000000 1000000\"" "$init_file"
 ' sh "$lab/standalone-funcs.sh" "$lab" "$repo_dir/luci-app-stargate/root/etc/init.d/stargate"
+
+# ---------------------------------------------------------------------------
+# 7. rules_status single-pass counting + cache hit & invalidation
+# ---------------------------------------------------------------------------
+cat >"$lab/rules/direct.json" <<'JSON'
+{
+  "version": 3,
+  "rules": [
+    {
+      "domain": [
+        "a.example.com",
+        "b.example.com"
+      ],
+      "domain_suffix": [
+        "cn.example.org"
+      ],
+      "domain_keyword": [
+        "directkw"
+      ],
+      "ip_cidr": [
+        "198.51.100.0/24",
+        "203.0.113.0/24"
+      ]
+    }
+  ]
+}
+JSON
+printf '{"version":3,"rules":[{"domain":["p1.example.com","p2.example.com"],"domain_suffix":["p3.example.org"],"ip_cidr":["192.0.2.0/24"]}]}\n' >"$lab/rules/proxy.json"
+rm -f "$tmp_prefix-rules-count.cache"
+
+rs_out1="$(rules_status)"
+printf '%s\n' "$rs_out1" | grep -Fq 'Direct domains: 4 domains' || { echo "wrong direct domains: $rs_out1" >&2; exit 1; }
+printf '%s\n' "$rs_out1" | grep -Fq 'Direct IPs: 2 CIDRs' || { echo "wrong direct IPs: $rs_out1" >&2; exit 1; }
+printf '%s\n' "$rs_out1" | grep -Fq 'Proxy domains: 3 domains' || { echo "wrong proxy domains: $rs_out1" >&2; exit 1; }
+printf '%s\n' "$rs_out1" | grep -Fq 'Proxy IPs: 1 CIDRs' || { echo "wrong proxy IPs: $rs_out1" >&2; exit 1; }
+[ -s "$tmp_prefix-rules-count.cache" ] || { echo "rules count cache was not created" >&2; exit 1; }
+
+# Cache hit test: tamper cached count with same signature, verify rules_status reads cache.
+awk -F '\t' -v OFS='\t' -v p="$lab/rules/direct.json|" 'substr($1,1,length(p))==p { $2=99 } { print }' "$tmp_prefix-rules-count.cache" >"$tmp_prefix-rules-count.cache.t"
+mv "$tmp_prefix-rules-count.cache.t" "$tmp_prefix-rules-count.cache"
+rs_cached="$(rules_status)"
+printf '%s\n' "$rs_cached" | grep -Fq 'Direct domains: 101 domains' || { echo "rules_status did not hit cache: $rs_cached" >&2; exit 1; }
+
+# Modifying rule file invalidates cache and recounts accurately.
+printf '{"version":3,"rules":[{"domain":["only.example.com"],"ip_cidr":["198.51.100.1/32","198.51.100.2/32","198.51.100.3/32"]}]}\n' >"$lab/rules/direct.json"
+rs_invalidated="$(rules_status)"
+printf '%s\n' "$rs_invalidated" | grep -Fq 'Direct domains: 1 domains' || { echo "rules_status failed to invalidate cache: $rs_invalidated" >&2; exit 1; }
+printf '%s\n' "$rs_invalidated" | grep -Fq 'Direct IPs: 3 CIDRs' || { echo "rules_status failed to recount IPs: $rs_invalidated" >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
+# 8. status_json sing-box version cache + xray status fields + aux_nodes type/transport
+# ---------------------------------------------------------------------------
+ver_calls="$lab/sb-ver.calls"
+: >"$ver_calls"
+fake_sb_cnt="$lab/fake-sing-box-counted"
+cat >"$fake_sb_cnt" <<SB2
+#!/bin/sh
+if [ "\$1" = "version" ]; then
+  echo call >>"$ver_calls"
+  printf 'sing-box version 1.12.99\n'
+  exit 0
+fi
+exit 0
+SB2
+chmod +x "$fake_sb_cnt"
+uci_set_val global.singbox_bin "$fake_sb_cnt"
+singbox_bin="$fake_sb_cnt"
+rm -f "$tmp_prefix-sb-ver.cache"
+
+j1="$(status_json)"
+j2="$(status_json)"
+[ "$(wc -l <"$ver_calls")" -eq 1 ] || { echo "sing-box version was not cached (calls=$(wc -l <"$ver_calls"))" >&2; exit 1; }
+# Updating the binary (different size/inode) invalidates cache.
+cat >"$fake_sb_cnt.new" <<SB3
+#!/bin/sh
+if [ "\$1" = "version" ]; then
+  echo call >>"$ver_calls"
+  printf 'sing-box version 1.13.0\n'
+  exit 0
+fi
+exit 0
+SB3
+chmod +x "$fake_sb_cnt.new"
+mv "$fake_sb_cnt.new" "$fake_sb_cnt"
+j3="$(status_json)"
+[ "$(wc -l <"$ver_calls")" -eq 2 ] || { echo "sing-box version cache did not invalidate on binary update" >&2; exit 1; }
+python3 - "$j1" "$j2" "$j3" <<'PY'
+import json, sys
+d1, d2, d3 = [json.loads(x) for x in sys.argv[1:4]]
+assert d1["singbox"] == "sing-box version 1.12.99"
+assert d2["singbox"] == "sing-box version 1.12.99"
+assert d3["singbox"] == "sing-box version 1.13.0"
+PY
+
+# ---------------------------------------------------------------------------
+# 9. Xray sidecar lifecycle + ordering + failure safety + status_json fields
+# ---------------------------------------------------------------------------
+order_log="$lab/service-order.log"
+: >"$order_log"
+fake_xray="$lab/fake-xray"
+cat >"$fake_xray" <<'XR'
+#!/bin/sh
+if [ "$1" = "run" ] && [ "$2" = "-test" ]; then
+  [ ! -f "$FAKE_XRAY_FAIL_TEST" ] || exit 1
+  exit 0
+fi
+exit 0
+XR
+chmod +x "$fake_xray"
+export FAKE_XRAY_FAIL_TEST="$lab/xray-fail-test"
+export XRAY_BIN="$fake_xray"
+
+fake_xray_init="$lab/fake-xray-init"
+cat >"$fake_xray_init" <<'XINIT'
+#!/bin/sh
+printf 'xray:%s\n' "$1" >>"$ORDER_LOG"
+case "$1" in
+  status) [ -f "$FAKE_XRAY_RUNNING" ] && { echo running; exit 0; } || { echo inactive; exit 3; } ;;
+  enabled) [ -f "$FAKE_XRAY_ENABLED" ] ;;
+  enable) touch "$FAKE_XRAY_ENABLED" ;;
+  disable) rm -f "$FAKE_XRAY_ENABLED" ;;
+  start|restart) touch "$FAKE_XRAY_RUNNING"; exit 0 ;;
+  stop) rm -f "$FAKE_XRAY_RUNNING"; exit 0 ;;
+esac
+XINIT
+chmod +x "$fake_xray_init"
+export STARGATE_XRAY_INIT_SCRIPT="$fake_xray_init"
+export ORDER_LOG="$order_log"
+export FAKE_XRAY_RUNNING="$lab/xray.running"
+export FAKE_XRAY_ENABLED="$lab/xray.enabled"
+
+# Wrap fake_init to also record into order_log.
+cat >"$fake_init" <<'INIT2'
+#!/bin/sh
+printf 'stargate:%s\n' "$1" >>"$ORDER_LOG"
+printf '%s skip_fw=%s\n' "$1" "${STARGATE_SKIP_INIT_FIREWALL:-0}" >>"$FAKE_INIT_LOG"
+case "$1" in
+  status) [ -f "$FAKE_INIT_RUNNING" ] && { echo running; exit 0; } || { echo inactive; exit 3; } ;;
+  enabled) [ -f "$FAKE_INIT_ENABLED" ] ;;
+  enable) touch "$FAKE_INIT_ENABLED" ;;
+  disable) rm -f "$FAKE_INIT_ENABLED" ;;
+  start|restart) touch "$FAKE_INIT_RUNNING"; exit 0 ;;
+  stop) rm -f "$FAKE_INIT_RUNNING"; exit 0 ;;
+esac
+INIT2
+chmod +x "$fake_init"
+
+# Switch active node to VLESS+XHTTP and add a dedicated-port VLESS aux node.
+uci_set_val node.type vless
+uci_set_val node.server "xhttp-main.example.com"
+uci_set_val node.server_port 443
+uci_set_val node.password ""
+uci_set_val node.uuid "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+uci_set_val node.security reality
+uci_set_val node.sni "cdn.example.com"
+uci_set_val node.pbk "SYNTHETIC_MAIN_PBK"
+uci_set_val node.sid "1234"
+uci_set_val node.transport xhttp
+uci_set_val node.path "/main-xhttp"
+uci_set_val node.xhttp_mode auto
+uci_set_val node.xhttp_extra '{"xmux":{"cMaxReuseTimes":0}}'
+
+uci_set_val node_aux1.type vless
+uci_set_val node_aux1.label "Aux-WS"
+uci_set_val node_aux1.server "secret-aux.example.com"
+uci_set_val node_aux1.server_port 443
+uci_set_val node_aux1.uuid "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee"
+uci_set_val node_aux1.security tls
+uci_set_val node_aux1.transport ws
+uci_set_val node_aux1.enable_port 1
+uci_set_val node_aux1.socks_port 10838
+uci_set_val node_aux1.listen 0.0.0.0
+list_node_item_ids() { printf 'node_aux1\n'; }
+
+# Failed xray run -test must NOT touch live config.json or xray.json.
+printf '{"sentinel":"sb-keep"}\n' >"$config_file"
+printf '{"sentinel":"xr-keep"}\n' >"$work_dir/xray.json"
+touch "$FAKE_XRAY_FAIL_TEST"
+if apply_config >/dev/null 2>&1; then
+  echo "apply_config succeeded despite xray run -test failure" >&2
+  exit 1
+fi
+grep -Fq '"sentinel":"sb-keep"' "$config_file" || exit 1
+grep -Fq '"sentinel":"xr-keep"' "$work_dir/xray.json" || exit 1
+[ ! -e "$work_dir/xray.json.next" ] || exit 1
+rm -f "$FAKE_XRAY_FAIL_TEST"
+
+# start_local_proxy must start stargate-xray BEFORE stargate.
+: >"$order_log"
+rm -f "$FAKE_INIT_RUNNING" "$FAKE_XRAY_RUNNING" "$FAKE_XRAY_ENABLED"
+start_local_proxy >/dev/null
+[ -f "$work_dir/xray.json" ] || { echo "xray.json was not applied" >&2; exit 1; }
+[ -f "$FAKE_XRAY_RUNNING" ] && [ -f "$FAKE_XRAY_ENABLED" ] || { echo "stargate-xray was not enabled/started" >&2; exit 1; }
+python3 - "$order_log" <<'PY'
+import sys
+lines = [l.strip() for l in open(sys.argv[1]) if l.strip()]
+xr_idx = lines.index("xray:restart")
+sb_idx = next(i for i, l in enumerate(lines) if l in ("stargate:start", "stargate:restart"))
+assert xr_idx < sb_idx, lines
+PY
+
+# status_json reports xray_bin=true, xray_required=true, xray_service=running, node_ready=true, aux_nodes with type/transport and NO server IP.
+st_xray="$(status_json)"
+python3 - "$st_xray" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["node_ready"] is True
+assert d["xray_bin"] is True
+assert d["xray_required"] is True
+assert d["xray_service"] == "running"
+assert len(d["aux_nodes"]) == 1
+aux = d["aux_nodes"][0]
+assert aux["id"] == "node_aux1"
+assert aux["type"] == "vless"
+assert aux["transport"] == "ws"
+assert "server" not in aux and "secret-aux.example.com" not in json.dumps(aux)
+PY
+
+# stop_service stops & disables stargate-xray and cleans xray.json.
+stop_service >/dev/null
+[ ! -f "$FAKE_XRAY_RUNNING" ] && [ ! -f "$FAKE_XRAY_ENABLED" ] || { echo "stop_service did not stop/disable stargate-xray" >&2; exit 1; }
+[ ! -e "$work_dir/xray.json" ] || { echo "stop_service left stale xray.json" >&2; exit 1; }
+st_stopped="$(status_json)"
+python3 - "$st_stopped" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["xray_service"] == "stopped"
+PY
+
+# Missing XRAY_BIN reports xray_bin=false and xray_service=not_installed.
+st_missing="$(XRAY_BIN="$lab/no-such-xray" status_json)"
+python3 - "$st_missing" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["xray_bin"] is False
+assert d["xray_service"] == "not_installed"
+PY
+
+# ---------------------------------------------------------------------------
+# 10. probe_port command (http / socks / fail / invalid args)
+# ---------------------------------------------------------------------------
+fake_bin_dir="$lab/fake-bin"
+mkdir -p "$fake_bin_dir"
+curl_args_log="$lab/curl.args"
+cat >"$fake_bin_dir/curl" <<CURL
+#!/bin/sh
+printf '%s\n' "\$*" >"$curl_args_log"
+if [ -f "$lab/curl-502" ]; then
+  printf '502 0.020'
+  exit 0
+fi
+printf '204 0.045'
+exit 0
+CURL
+chmod +x "$fake_bin_dir/curl"
+
+out_http="$(PATH="$fake_bin_dir:$PATH" sh "$repo_dir/luci-app-stargate/root/usr/share/stargate/stargate.sh" probe-port http 10809)"
+[ "$out_http" = "OK 204 45ms" ] || { echo "unexpected probe_port http output: $out_http" >&2; exit 1; }
+grep -Fq -- '--proxy http://127.0.0.1:10809' "$curl_args_log"
+grep -Fq -- 'https://www.gstatic.com/generate_204' "$curl_args_log"
+
+out_socks="$(PATH="$fake_bin_dir:$PATH" probe_port socks 10808 https://example.com/check)"
+[ "$out_socks" = "OK 204 45ms" ] || { echo "unexpected probe_port socks output: $out_socks" >&2; exit 1; }
+grep -Fq -- '--proxy socks5h://127.0.0.1:10808' "$curl_args_log"
+grep -Fq -- 'https://example.com/check' "$curl_args_log"
+
+touch "$lab/curl-502"
+if out_fail="$(PATH="$fake_bin_dir:$PATH" probe_port http 10809)"; then
+  echo "expected HTTP 502 probe_port to fail" >&2
+  exit 1
+fi
+[ "$out_fail" = "FAIL HTTP 502" ] || { echo "unexpected 502 output: $out_fail" >&2; exit 1; }
+rm -f "$lab/curl-502"
+
+if probe_port ftp 10809 >/dev/null 2>&1; then
+  echo "expected invalid proto to fail" >&2
+  exit 1
+fi
+if probe_port http 99999 >/dev/null 2>&1; then
+  echo "expected invalid port to fail" >&2
+  exit 1
+fi
 
 echo "service and core backend tests passed"

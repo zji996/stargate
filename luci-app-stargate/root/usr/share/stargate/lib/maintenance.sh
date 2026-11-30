@@ -277,6 +277,10 @@ reset_defaults() {
     /etc/init.d/stargate-dedup stop >/dev/null 2>&1 || true
     /etc/init.d/stargate-dedup disable >/dev/null 2>&1 || true
   fi
+  if [ -x /etc/init.d/stargate-xray ]; then
+    /etc/init.d/stargate-xray stop >/dev/null 2>&1 || true
+    /etc/init.d/stargate-xray disable >/dev/null 2>&1 || true
+  fi
   if [ -x /etc/init.d/stargate ]; then
     /etc/init.d/stargate stop >/dev/null 2>&1 || true
     /etc/init.d/stargate disable >/dev/null 2>&1 || true
@@ -356,7 +360,7 @@ config safety 'safety'
 EOF
   )
   chmod 0600 /etc/config/stargate 2>/dev/null || true
-  rm -f /etc/stargate/config.json.next
+  rm -f /etc/stargate/config.json.next /etc/stargate/xray.json /etc/stargate/xray.json.next
   uci_commit || true
   echo "default Stargate config restored; service stopped"
 }

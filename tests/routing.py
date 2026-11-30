@@ -154,4 +154,114 @@ for mode in ('blacklist', 'whitelist', 'global_proxy', 'direct'):
     # DNS rules are shared and unaffected by dedicated inbounds.
     assert not any('inbound' in rule for rule in dns['rules'])
 
+# Native sing-box 1.12 VLESS outbounds verification.
+vl_native = json.loads((root / 'vless-native.json').read_text())
+vl_outs = {o['tag']: o for o in vl_native['outbounds']}
+
+out_real = vl_outs['out-node-node_vl_real']
+assert out_real['type'] == 'vless'
+assert out_real['server'] == 'reality.example.com' and out_real['server_port'] == 443
+assert out_real['uuid'] == '11111111-1111-1111-1111-111111111111'
+assert out_real['flow'] == 'xtls-rprx-vision'
+assert out_real['packet_encoding'] == 'xudp'
+assert 'transport' not in out_real
+assert out_real['tls'] == {
+    'enabled': True,
+    'server_name': 'cdn.example.com',
+    'utls': {'enabled': True, 'fingerprint': 'chrome'},
+    'reality': {'enabled': True, 'public_key': 'SYNTHETIC_PBK_REALITY', 'short_id': 'a1b2'},
+}, out_real['tls']
+
+out_ws = vl_outs['out-node-node_vl_ws']
+assert out_ws['type'] == 'vless' and 'flow' not in out_ws
+assert out_ws['tls'] == {
+    'enabled': True,
+    'insecure': False,
+    'server_name': 'ws-sni.example.com',
+    'utls': {'enabled': True, 'fingerprint': 'firefox'},
+}, out_ws['tls']
+assert out_ws['transport'] == {
+    'type': 'ws',
+    'path': '/vless-ws',
+    'headers': {'Host': 'ws-host.example.com'},
+}, out_ws['transport']
+
+out_grpc = vl_outs['out-node-node_vl_grpc']
+assert out_grpc['transport'] == {'type': 'grpc', 'service_name': 'my.grpc.service'}, out_grpc['transport']
+
+out_http = vl_outs['out-node-node_vl_http']
+assert out_http['transport'] == {
+    'type': 'http',
+    'host': ['h1.example.com', 'h2.example.com'],
+    'path': '/h2path',
+}, out_http['transport']
+
+out_hu = vl_outs['out-node-node_vl_hu']
+assert 'tls' not in out_hu
+assert out_hu['transport'] == {
+    'type': 'httpupgrade',
+    'host': 'hu.example.com',
+    'path': '/upgrade',
+}, out_hu['transport']
+
+# VLESS dedup reuse vs distinct pbk outbound.
+dup_same = json.loads((root / 'vless-dup-same.json').read_text())
+dup_diff = json.loads((root / 'vless-dup-diff.json').read_text())
+assert 'out-node-node_vl_dup' not in {o['tag'] for o in dup_same['outbounds']}
+assert 'out-node-node_vl_dup' in {o['tag'] for o in dup_diff['outbounds']}
+
+# VLESS + XHTTP Xray sidecar bridge & sing-box socks outbound verification.
+xh_sb = json.loads((root / 'vless-xhttp-sb.json').read_text())
+xh_xray = json.loads((root / 'vless-xhttp-xray.json').read_text())
+xh_sb_outs = {o['tag']: o for o in xh_sb['outbounds']}
+assert xh_sb_outs['out-node-node_xhttp'] == {
+    'type': 'socks',
+    'tag': 'out-node-node_xhttp',
+    'server': '127.0.0.1',
+    'server_port': 10892,
+}, xh_sb_outs['out-node-node_xhttp']
+
+assert xh_xray['log']['loglevel'] == 'warning'
+assert xh_xray['inbounds'] == [{
+    'tag': 'xray-in-node_xhttp',
+    'listen': '127.0.0.1',
+    'port': 10892,
+    'protocol': 'socks',
+    'settings': {'auth': 'noauth', 'udp': True},
+}], xh_xray['inbounds']
+assert len(xh_xray['outbounds']) == 1
+xo = xh_xray['outbounds'][0]
+assert xo['tag'] == 'xray-out-node_xhttp' and xo['protocol'] == 'vless'
+vnext = xo['settings']['vnext'][0]
+assert vnext['address'] == 'xhttp.example.com' and vnext['port'] == 443
+assert vnext['users'] == [{
+    'id': '66666666-6666-6666-6666-666666666666',
+    'encryption': 'none',
+    'flow': '',
+}]
+ss = xo['streamSettings']
+assert ss['network'] == 'xhttp' and ss['security'] == 'reality'
+assert ss['realitySettings'] == {
+    'serverName': 'xhttp-sni.example.com',
+    'fingerprint': 'chrome',
+    'publicKey': 'SYNTHETIC_PBK_XHTTP',
+    'shortId': '99aa',
+}
+assert ss['xhttpSettings'] == {
+    'path': '/xhttp-path',
+    'host': 'xhttp-host.example.com',
+    'mode': 'packet-up',
+    'extra': {'xmux': {'maxConcurrency': '16-32'}},
+}
+assert xh_xray['routing']['rules'] == [{
+    'type': 'field',
+    'inboundTag': ['xray-in-node_xhttp'],
+    'outboundTag': 'xray-out-node_xhttp',
+}]
+
+# Dedicated xhttp inbound still shares direct rules and routes proxy traffic to out-node-node_xhttp.
+xh_route = xh_sb['route']
+assert decision(xh_route['rules'], 'outbound', 'baidu.com', inbound_tag='in-socks-node_xhttp') == 'direct'
+assert decision(xh_route['rules'], 'outbound', 'www.gstatic.com', inbound_tag='in-socks-node_xhttp') == 'out-node-node_xhttp'
+
 print('routing regressions passed')

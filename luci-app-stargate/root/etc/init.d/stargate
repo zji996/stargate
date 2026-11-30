@@ -8,16 +8,20 @@ name="stargate"
 command="/usr/bin/sing-box"
 config="/etc/stargate/config.json"
 app_enabled="0"
+node_type="anytls"
 node_server=""
 node_password=""
+node_uuid=""
 
 load_uci() {
   config_load stargate
   config_get app_enabled global enabled "0"
   config_get command global singbox_bin "/usr/bin/sing-box"
   config_get config global config_file "/etc/stargate/config.json"
+  config_get node_type node type "anytls"
   config_get node_server node server ""
   config_get node_password node password ""
+  config_get node_uuid node uuid ""
 }
 
 stop_service() {
@@ -37,7 +41,9 @@ start_service() {
     echo "Stargate disabled in UCI"
     return 0
   }
-  [ -n "$node_server" ] && [ -n "$node_password" ] || {
+  node_secret="$node_password"
+  [ "$node_type" != "vless" ] || node_secret="$node_uuid"
+  [ -n "$node_server" ] && [ -n "$node_secret" ] || {
     echo "active node missing: add a node and use it before starting Stargate" >&2
     return 1
   }

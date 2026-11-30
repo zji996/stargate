@@ -85,4 +85,50 @@ uci_cache_load
 [ "$(uci_get node-jp server '')" = "jp.example.com" ] || exit 1
 [ "$(uci_get missing opt fallback)" = "fallback" ] || exit 1
 
+# VLESS transport/security normalization and bracketed IPv6 split_host_port.
+[ "$(normalize_vless_transport 'RAW')" = "tcp" ] || exit 1
+[ "$(normalize_vless_transport '')" = "tcp" ] || exit 1
+[ "$(normalize_vless_transport 'splithttp')" = "xhttp" ] || exit 1
+[ "$(normalize_vless_transport 'XHTTP')" = "xhttp" ] || exit 1
+[ "$(normalize_vless_transport 'WS')" = "ws" ] || exit 1
+[ "$(normalize_vless_security '' 'test-pbk')" = "reality" ] || exit 1
+[ "$(normalize_vless_security '' '')" = "tls" ] || exit 1
+[ "$(normalize_vless_security 'NONE' '')" = "none" ] || exit 1
+split_host_port '[2001:db8::5]' '443'
+[ "$host" = "2001:db8::5" ] && [ "$port" = "443" ] || exit 1
+split_host_port '[2001:db8::5]:8443' '443'
+[ "$host" = "2001:db8::5" ] && [ "$port" = "8443" ] || exit 1
+
+# POSIX awk JSON object validator for xhttp_extra.
+for valid_json in \
+  '{}' \
+  '{"xmux":{"maxConcurrency":"16-32","cMaxReuseTimes":0,"hMaxRequestTimes":"600-900"}}' \
+  '{"arr":[1,-2.5,true,false,null,"a\"b\\c\u0020"]}' \
+  '{"scMaxEachPostBytes":1000000,"noGRPCHeader":false}'
+do
+  validate_json_object "$valid_json" || {
+    echo "valid JSON object rejected: $valid_json" >&2
+    exit 1
+  }
+done
+
+for invalid_json in \
+  '' \
+  '[]' \
+  '[1,2]' \
+  '"hello"' \
+  '123' \
+  '{bad:1}' \
+  '{"a":1,}' \
+  '{"a":1},"evil":2' \
+  '{"a":1} trailing' \
+  '{"a":' \
+  '{"a":"\x"}'
+do
+  if validate_json_object "$invalid_json"; then
+    echo "invalid JSON object accepted: $invalid_json" >&2
+    exit 1
+  fi
+done
+
 echo "shell helper tests passed"

@@ -21,9 +21,23 @@ uci_get() {
     global.log_level) printf '%s' "${log_level_case:-warn}" ;;
     dns.strategy) printf '%s' "${dns_strategy_case:-prefer_ipv4}" ;;
     rules.mode) printf '%s' "$test_mode" ;;
+    node.type) printf '%s' "${node_type_case:-anytls}" ;;
     node.server) printf node.example ;;
     node.server_port) printf '%s' "${node_port_case:-443}" ;;
     node.password) printf test-only ;;
+    node.uuid) printf '%s' "${node_uuid_case:-}" ;;
+    node.security) printf '%s' "${node_security_case:-}" ;;
+    node.sni) printf '%s' "${node_sni_case:-}" ;;
+    node.fp) printf '%s' "${node_fp_case:-}" ;;
+    node.pbk) printf '%s' "${node_pbk_case:-}" ;;
+    node.sid) printf '%s' "${node_sid_case:-}" ;;
+    node.flow) printf '%s' "${node_flow_case:-}" ;;
+    node.transport) printf '%s' "${node_transport_case:-}" ;;
+    node.path) printf '%s' "${node_path_case:-}" ;;
+    node.host) printf '%s' "${node_host_case:-}" ;;
+    node.xhttp_mode) printf '%s' "${node_xhttp_mode_case:-}" ;;
+    node.xhttp_extra) printf '%s' "${node_xhttp_extra_case:-}" ;;
+    node.insecure) printf '%s' "${node_insecure_case:-1}" ;;
     inbound.socks_listen) printf '%s' "${socks_listen_case:-127.0.0.1}" ;;
     inbound.transparent_proxy) printf 1 ;;
     inbound.netbird_proxy) printf '%s' "${netbird_proxy_case:-1}" ;;
@@ -77,6 +91,96 @@ uci_get() {
     node_off.password) printf off-pass ;;
     node_off.enable_port) printf 0 ;;
     node_off.socks_port) printf 10848 ;;
+    # Native VLESS dedicated nodes (enabled via vless_aux_case=1).
+    node_vl_real.type) printf vless ;;
+    node_vl_real.server) printf reality.example.com ;;
+    node_vl_real.server_port) printf 443 ;;
+    node_vl_real.uuid) printf 11111111-1111-1111-1111-111111111111 ;;
+    node_vl_real.security) printf reality ;;
+    node_vl_real.sni) printf cdn.example.com ;;
+    node_vl_real.fp) printf '' ;;
+    node_vl_real.pbk) printf SYNTHETIC_PBK_REALITY ;;
+    node_vl_real.sid) printf a1b2 ;;
+    node_vl_real.flow) printf xtls-rprx-vision ;;
+    node_vl_real.transport) printf tcp ;;
+    node_vl_real.enable_port) printf '%s' "${vless_aux_case:-0}" ;;
+    node_vl_real.socks_port) printf 10860 ;;
+    node_vl_ws.type) printf vless ;;
+    node_vl_ws.server) printf ws.example.com ;;
+    node_vl_ws.server_port) printf 8443 ;;
+    node_vl_ws.uuid) printf 22222222-2222-2222-2222-222222222222 ;;
+    node_vl_ws.security) printf tls ;;
+    node_vl_ws.sni) printf ws-sni.example.com ;;
+    node_vl_ws.fp) printf firefox ;;
+    node_vl_ws.transport) printf ws ;;
+    node_vl_ws.path) printf /vless-ws ;;
+    node_vl_ws.host) printf ws-host.example.com ;;
+    node_vl_ws.insecure) printf 0 ;;
+    node_vl_ws.enable_port) printf '%s' "${vless_aux_case:-0}" ;;
+    node_vl_ws.socks_port) printf 10862 ;;
+    node_vl_grpc.type) printf vless ;;
+    node_vl_grpc.server) printf grpc.example.com ;;
+    node_vl_grpc.server_port) printf 443 ;;
+    node_vl_grpc.uuid) printf 33333333-3333-3333-3333-333333333333 ;;
+    node_vl_grpc.security) printf tls ;;
+    node_vl_grpc.sni) printf grpc.example.com ;;
+    node_vl_grpc.transport) printf grpc ;;
+    node_vl_grpc.service_name) printf my.grpc.service ;;
+    node_vl_grpc.enable_port) printf '%s' "${vless_aux_case:-0}" ;;
+    node_vl_grpc.socks_port) printf 10864 ;;
+    node_vl_http.type) printf vless ;;
+    node_vl_http.server) printf http.example.com ;;
+    node_vl_http.server_port) printf 443 ;;
+    node_vl_http.uuid) printf 44444444-4444-4444-4444-444444444444 ;;
+    node_vl_http.security) printf tls ;;
+    node_vl_http.transport) printf http ;;
+    node_vl_http.path) printf /h2path ;;
+    node_vl_http.host) printf 'h1.example.com,h2.example.com' ;;
+    node_vl_http.enable_port) printf '%s' "${vless_aux_case:-0}" ;;
+    node_vl_http.socks_port) printf 10866 ;;
+    node_vl_hu.type) printf vless ;;
+    node_vl_hu.server) printf hu.example.com ;;
+    node_vl_hu.server_port) printf 80 ;;
+    node_vl_hu.uuid) printf 55555555-5555-5555-5555-555555555555 ;;
+    node_vl_hu.security) printf none ;;
+    node_vl_hu.transport) printf httpupgrade ;;
+    node_vl_hu.path) printf /upgrade ;;
+    node_vl_hu.host) printf hu.example.com ;;
+    node_vl_hu.enable_port) printf '%s' "${vless_aux_case:-0}" ;;
+    node_vl_hu.socks_port) printf 10868 ;;
+    # VLESS + XHTTP dedicated node (enabled via xhttp_aux_case=1).
+    node_xhttp.type) printf vless ;;
+    node_xhttp.server) printf xhttp.example.com ;;
+    node_xhttp.server_port) printf 443 ;;
+    node_xhttp.uuid) printf 66666666-6666-6666-6666-666666666666 ;;
+    node_xhttp.encryption) printf none ;;
+    node_xhttp.security) printf reality ;;
+    node_xhttp.sni) printf xhttp-sni.example.com ;;
+    node_xhttp.fp) printf chrome ;;
+    node_xhttp.pbk) printf SYNTHETIC_PBK_XHTTP ;;
+    node_xhttp.sid) printf 99aa ;;
+    node_xhttp.transport) printf xhttp ;;
+    node_xhttp.path) printf /xhttp-path ;;
+    node_xhttp.host) printf xhttp-host.example.com ;;
+    node_xhttp.xhttp_mode) printf packet-up ;;
+    node_xhttp.xhttp_extra) printf '%s' "${xhttp_extra_case:-{\"xmux\":{\"maxConcurrency\":\"16-32\"}}}" ;;
+    node_xhttp.enable_port) printf '%s' "${xhttp_aux_case:-0}" ;;
+    node_xhttp.socks_port) printf 10890 ;;
+    node_xhttp.http_port) printf 10891 ;;
+    # VLESS dedup check aux node (same or different pbk than main VLESS node).
+    node_vl_dup.type) printf vless ;;
+    node_vl_dup.server) printf node.example ;;
+    node_vl_dup.server_port) printf 443 ;;
+    node_vl_dup.uuid) printf 11111111-1111-1111-1111-111111111111 ;;
+    node_vl_dup.security) printf reality ;;
+    node_vl_dup.sni) printf main-sni.example.com ;;
+    node_vl_dup.fp) printf chrome ;;
+    node_vl_dup.pbk) printf '%s' "${vless_dup_pbk_case:-MAIN_PBK}" ;;
+    node_vl_dup.sid) printf 1234 ;;
+    node_vl_dup.transport) printf tcp ;;
+    node_vl_dup.insecure) printf 0 ;;
+    node_vl_dup.enable_port) printf '%s' "${vless_dup_case:-0}" ;;
+    node_vl_dup.socks_port) printf 10870 ;;
     # Anonymous section ids are not valid shell identifiers and must be skipped.
     "@node_item[0].enable_port") printf 1 ;;
     "@node_item[0].socks_port") printf 10858 ;;
@@ -85,7 +189,7 @@ uci_get() {
 }
 uci() {
   if [ "$1" = "-q" ] && [ "$2" = "show" ] && [ "$3" = "stargate" ]; then
-    printf 'stargate.node_jp=node_item\nstargate.node_jp.server=jp.example.com\nstargate.node_us=node_item\nstargate.node_main=node_item\nstargate.node-tls=node_item\nstargate.node_off=node_item\nstargate.@node_item[0]=node_item\n'
+    printf 'stargate.node_jp=node_item\nstargate.node_jp.server=jp.example.com\nstargate.node_us=node_item\nstargate.node_main=node_item\nstargate.node-tls=node_item\nstargate.node_off=node_item\nstargate.node_vl_real=node_item\nstargate.node_vl_ws=node_item\nstargate.node_vl_grpc=node_item\nstargate.node_vl_http=node_item\nstargate.node_vl_hu=node_item\nstargate.node_xhttp=node_item\nstargate.node_vl_dup=node_item\nstargate.@node_item[0]=node_item\n'
     return 0
   fi
   return 1
@@ -212,5 +316,50 @@ done
 if is_private_address "2001:4860:4860::8888"; then
   echo "public IPv6 misclassified as private" >&2; exit 1
 fi
+
+# Native VLESS outbounds (TCP+Reality+Vision, WS+TLS, gRPC, HTTP, HTTPUpgrade).
+vless_native_json="$(vless_aux_case=1 generate_config)"
+cp "$vless_native_json" "$test_dir/vless-native.json"
+[ ! -f "$test_dir/xray.json.next" ] || { echo "unexpected xray.json.next for native VLESS" >&2; exit 1; }
+
+# VLESS aux-node deduplication: identical VLESS reuses anytls-out, different pbk gets its own outbound.
+vless_dup_same="$(
+  node_type_case=vless node_uuid_case=11111111-1111-1111-1111-111111111111 \
+  node_security_case=reality node_sni_case=main-sni.example.com node_fp_case=chrome \
+  node_pbk_case=MAIN_PBK node_sid_case=1234 node_transport_case=tcp node_insecure_case=0 \
+  vless_dup_case=1 vless_dup_pbk_case=MAIN_PBK generate_config
+)"
+cp "$vless_dup_same" "$test_dir/vless-dup-same.json"
+vless_dup_diff="$(
+  node_type_case=vless node_uuid_case=11111111-1111-1111-1111-111111111111 \
+  node_security_case=reality node_sni_case=main-sni.example.com node_fp_case=chrome \
+  node_pbk_case=MAIN_PBK node_sid_case=1234 node_transport_case=tcp node_insecure_case=0 \
+  vless_dup_case=1 vless_dup_pbk_case=OTHER_PBK generate_config
+)"
+cp "$vless_dup_diff" "$test_dir/vless-dup-diff.json"
+
+# VLESS + XHTTP must fail validate_config cleanly when XRAY_BIN is missing or xhttp_extra is invalid.
+if (XRAY_BIN="$test_dir/missing-xray" xhttp_aux_case=1 generate_config >/dev/null 2>"$test_dir/xray-missing.err"); then
+  echo "expected xhttp without executable xray binary to fail" >&2
+  exit 1
+fi
+grep -Fq "/usr/bin/xray" "$test_dir/xray-missing.err" || {
+  echo "missing xray hint in error: $(cat "$test_dir/xray-missing.err")" >&2
+  exit 1
+}
+
+fake_xray="$test_dir/fake-xray"
+printf '#!/bin/sh\nexit 0\n' >"$fake_xray"
+chmod +x "$fake_xray"
+if (XRAY_BIN="$fake_xray" xhttp_aux_case=1 xhttp_extra_case='{"bad":1},"inj":2' generate_config >/dev/null 2>"$test_dir/xhttp-bad.err"); then
+  echo "expected invalid xhttp_extra JSON to fail" >&2
+  exit 1
+fi
+grep -Fq "xhttp_extra" "$test_dir/xhttp-bad.err"
+
+# Valid VLESS + XHTTP dedicated port (note: node_xhttp uses 10890/10891 so bridge port skips to 10892!).
+xhttp_cfg="$(XRAY_BIN="$fake_xray" xhttp_aux_case=1 generate_config)"
+cp "$xhttp_cfg" "$test_dir/vless-xhttp-sb.json"
+cp "$test_dir/xray.json.next" "$test_dir/vless-xhttp-xray.json"
 
 python3 "$repo_dir/tests/routing.py" "$test_dir"

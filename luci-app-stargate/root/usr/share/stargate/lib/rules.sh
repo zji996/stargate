@@ -1,4 +1,108 @@
 # shellcheck shell=sh
+rule_file_cache_key() {
+  _rfc_file="$1"
+  _rfc_size="$(wc -c <"$_rfc_file" 2>/dev/null | tr -d ' \t\n' || printf '0')"
+  _rfc_mtime="$(stat -c '%Y' "$_rfc_file" 2>/dev/null || true)"
+  if [ -z "$_rfc_mtime" ]; then
+    _rfc_mtime="$(ls -l "$_rfc_file" 2>/dev/null | awk '{ print $6 "-" $7 "-" $8 }' || printf '0')"
+  fi
+  _rfc_inode="$(stat -c '%i' "$_rfc_file" 2>/dev/null || true)"
+  printf '%s|%s|%s|%s' "$_rfc_file" "$_rfc_size" "$_rfc_mtime" "$_rfc_inode"
+}
+
+# Single-pass rule-set counter returning "domain domain_suffix domain_keyword ip_cidr"
+# with file-signature caching in ${tmp_prefix}-rules-count.cache.
+rule_set_counts() {
+  _rsc_file="$1"
+  [ -f "$_rsc_file" ] || return 1
+  _rsc_cache="${tmp_prefix:-/tmp/stargate}-rules-count.cache"
+  _rsc_key="$(rule_file_cache_key "$_rsc_file")"
+  if [ -r "$_rsc_cache" ]; then
+    _rsc_hit="$(awk -F '\t' -v k="$_rsc_key" '
+      $1 == k && NF >= 5 {
+        printf "%s %s %s %s\n", $2, $3, $4, $5
+        found = 1
+        exit 0
+      }
+      END { exit found ? 0 : 1 }
+    ' "$_rsc_cache" 2>/dev/null || true)"
+    if [ -n "$_rsc_hit" ]; then
+      printf '%s\n' "$_rsc_hit"
+      return 0
+    fi
+  fi
+
+  _rsc_counts="$(awk '
+    BEGIN {
+      c["domain"] = 0
+      c["domain_suffix"] = 0
+      c["domain_keyword"] = 0
+      c["ip_cidr"] = 0
+      cur = ""
+    }
+    {
+      line = $0
+      if (cur != "" && index(line, "]") == 0 && index(line, "[") == 0) {
+        if (index(line, "\"") > 0) {
+          c[cur] += gsub(/"[^"]+"/, "", line)
+        }
+        next
+      }
+      while (length(line) > 0) {
+        if (cur == "") {
+          if (match(line, /"(domain|domain_suffix|domain_keyword|ip_cidr)"[[:space:]]*:[[:space:]]*\[/)) {
+            seg = substr(line, RSTART + 1, RLENGTH - 1)
+            sub(/".*/, "", seg)
+            cur = seg
+            line = substr(line, RSTART + RLENGTH)
+          } else {
+            break
+          }
+        }
+        if (cur != "") {
+          close_pos = index(line, "]")
+          if (close_pos > 0) {
+            part = substr(line, 1, close_pos - 1)
+            if (index(part, "\"") > 0) {
+              c[cur] += gsub(/"[^"]+"/, "", part)
+            }
+            cur = ""
+            line = substr(line, close_pos + 1)
+          } else {
+            if (index(line, "\"") > 0) {
+              c[cur] += gsub(/"[^"]+"/, "", line)
+            }
+            break
+          }
+        }
+      }
+    }
+    END {
+      printf "%d %d %d %d\n", c["domain"], c["domain_suffix"], c["domain_keyword"], c["ip_cidr"]
+    }
+  ' "$_rsc_file")" || return 1
+
+  # shellcheck disable=SC2086
+  set -- $_rsc_counts
+  _rsc_d="${1:-0}"
+  _rsc_ds="${2:-0}"
+  _rsc_dk="${3:-0}"
+  _rsc_ip="${4:-0}"
+
+  _rsc_tmp="${_rsc_cache}.tmp.$$"
+  mkdir -p "$(dirname "$_rsc_cache")" 2>/dev/null || true
+  {
+    if [ -r "$_rsc_cache" ]; then
+      awk -F '\t' -v prefix="${_rsc_file}|" '
+        substr($1, 1, length(prefix)) != prefix { print }
+      ' "$_rsc_cache" 2>/dev/null || true
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\n' "$_rsc_key" "$_rsc_d" "$_rsc_ds" "$_rsc_dk" "$_rsc_ip"
+  } >"$_rsc_tmp" 2>/dev/null && mv -f "$_rsc_tmp" "$_rsc_cache" 2>/dev/null || rm -f "$_rsc_tmp" 2>/dev/null || true
+
+  printf '%s %s %s %s\n' "$_rsc_d" "$_rsc_ds" "$_rsc_dk" "$_rsc_ip"
+}
+
 rule_count() {
   file="$1"
   key="$2"
@@ -6,13 +110,21 @@ rule_count() {
     printf 'not updated'
     return
   }
+  case "$key" in
+    domain|domain_suffix|domain_keyword|ip_cidr)
+      _rc_all="$(rule_set_counts "$file" 2>/dev/null || printf '0 0 0 0')"
+      # shellcheck disable=SC2086
+      set -- $_rc_all
+      case "$key" in
+        domain) printf '%s' "${1:-0}" ;;
+        domain_suffix) printf '%s' "${2:-0}" ;;
+        domain_keyword) printf '%s' "${3:-0}" ;;
+        ip_cidr) printf '%s' "${4:-0}" ;;
+      esac
+      return 0
+      ;;
+  esac
   awk -v key="\"$key\"" '
-    function count_values(line) {
-      while (match(line, /"[^"]+"/)) {
-        count++
-        line = substr(line, RSTART + RLENGTH)
-      }
-    }
     index($0, key) {
       in_array = 1
       sub(".*" key "[^[]*\\[", "")
@@ -23,9 +135,9 @@ rule_count() {
         sub(/\].*/, "", line)
         in_array = 0
       }
-      count_values(line)
+      count += gsub(/"[^"]+"/, "", line)
     }
-    END { printf "%d", count }
+    END { printf "%d", count + 0 }
   ' "$file"
 }
 
@@ -55,18 +167,26 @@ rules_status() {
     update_last="$(awk '/^(Started|Finished) at / { line = $0 } END { print line }' "$rules_update_log_file" 2>/dev/null || true)"
   fi
   if [ -f "$rules_direct_rule_set" ]; then
-    direct_d="$(rule_count "$rules_direct_rule_set" domain)"
-    direct_ds="$(rule_count "$rules_direct_rule_set" domain_suffix)"
-    direct_dk="$(rule_count "$rules_direct_rule_set" domain_keyword)"
+    _rs_counts="$(rule_set_counts "$rules_direct_rule_set")"
+    # shellcheck disable=SC2086
+    set -- $_rs_counts
+    direct_d="${1:-0}"
+    direct_ds="${2:-0}"
+    direct_dk="${3:-0}"
+    direct_ip="${4:-0}"
     direct_domains="$((direct_d + direct_ds + direct_dk)) domains"
-    direct_ips="$(rule_count "$rules_direct_rule_set" ip_cidr) CIDRs"
+    direct_ips="$direct_ip CIDRs"
   fi
   if [ -f "$rules_proxy_rule_set" ]; then
-    proxy_d="$(rule_count "$rules_proxy_rule_set" domain)"
-    proxy_ds="$(rule_count "$rules_proxy_rule_set" domain_suffix)"
-    proxy_dk="$(rule_count "$rules_proxy_rule_set" domain_keyword)"
+    _rs_counts="$(rule_set_counts "$rules_proxy_rule_set")"
+    # shellcheck disable=SC2086
+    set -- $_rs_counts
+    proxy_d="${1:-0}"
+    proxy_ds="${2:-0}"
+    proxy_dk="${3:-0}"
+    proxy_ip="${4:-0}"
     proxy_domains="$((proxy_d + proxy_ds + proxy_dk)) domains"
-    proxy_ips="$(rule_count "$rules_proxy_rule_set" ip_cidr) CIDRs"
+    proxy_ips="$proxy_ip CIDRs"
   fi
   if [ -n "$rules_geoip_direct_rule_set" ] && [ -f "$rules_geoip_direct_rule_set" ]; then
     geoip_direct="$(basename "$rules_geoip_direct_rule_set")"

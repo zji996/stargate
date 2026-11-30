@@ -6,7 +6,11 @@ work_dir="/etc/stargate"
 config_file="$work_dir/config.json"
 next_file="$config_file.next"
 backup_file="$config_file.bak"
+xray_config_file="$work_dir/xray.json"
+xray_next_file="$xray_config_file.next"
+xray_backup_file="$xray_config_file.bak"
 singbox_bin="/usr/bin/sing-box"
+xray_bin="${XRAY_BIN:-/usr/bin/xray}"
 tmp_prefix="/tmp/stargate"
 
 usage() {
@@ -26,9 +30,13 @@ Usage:
   /usr/share/stargate/stargate.sh firewall-status
   /usr/share/stargate/stargate.sh firewall-apply-rules
   /usr/share/stargate/stargate.sh probe baidu|google|github
+  /usr/share/stargate/stargate.sh probe-port http|socks port [url]
   /usr/share/stargate/stargate.sh node-add label server port password sni insecure [enable_port socks_port http_port listen]
-  /usr/share/stargate/stargate.sh node-add-link anytls://...
+  /usr/share/stargate/stargate.sh node-add-vless label server port uuid security sni fp pbk sid flow transport path host service_name xhttp_mode xhttp_extra insecure
+  /usr/share/stargate/stargate.sh node-add-link anytls://...|vless://...
   /usr/share/stargate/stargate.sh node-update id label server port password sni insecure [enable_port socks_port http_port listen]
+  /usr/share/stargate/stargate.sh node-update-vless id label server port uuid security sni fp pbk sid flow transport path host service_name xhttp_mode xhttp_extra insecure
+  /usr/share/stargate/stargate.sh node-detail id
   /usr/share/stargate/stargate.sh node-list
   /usr/share/stargate/stargate.sh node-use id
   /usr/share/stargate/stargate.sh node-delete id
@@ -76,13 +84,17 @@ case "$action" in
   firewall-clean) with_runtime_lock firewall_clean ;;
   firewall-status) firewall_status_text ;;
   probe) probe_url "${2:-}" ;;
+  probe-port) probe_port "${2:-}" "${3:-}" "${4:-}" ;;
   node-add) node_add_values "${2:-}" "${3:-}" "${4:-443}" "${5:-}" "${6:-}" "${7:-1}" "${8:-0}" "${9:-}" "${10:-}" "${11:-0.0.0.0}" ;;
+  node-add-vless) node_add_vless "${2:-}" "${3:-}" "${4:-}" "${5:-}" "${6:-}" "${7:-}" "${8:-}" "${9:-}" "${10:-}" "${11:-}" "${12:-}" "${13:-}" "${14:-}" "${15:-}" "${16:-}" "${17:-}" "${18:-}" ;;
   node-add-link) node_add_link "${2:-}" ;;
   node-add-link-file)
     [ -f "${2:-}" ] && [ ! -L "$2" ] || exit 1
     node_add_link "$(cat "$2")"
     ;;
   node-update) if [ "$#" -ge 9 ]; then node_update "${2:-}" "${3:-}" "${4:-}" "${5:-443}" "${6:-}" "${7:-}" "${8:-1}" "${9:-0}" "${10:-}" "${11:-}" "${12:-0.0.0.0}"; else node_update "${2:-}" "${3:-}" "${4:-}" "${5:-443}" "${6:-}" "${7:-}" "${8:-1}"; fi ;;
+  node-update-vless) node_update_vless "${2:-}" "${3:-}" "${4:-}" "${5:-}" "${6:-}" "${7:-}" "${8:-}" "${9:-}" "${10:-}" "${11:-}" "${12:-}" "${13:-}" "${14:-}" "${15:-}" "${16:-}" "${17:-}" "${18:-}" "${19:-}" ;;
+  node-detail) node_detail "${2:-}" ;;
   node-list) node_list ;;
   node-use) with_runtime_lock node_use "${2:-}" ;;
   node-delete) node_delete "${2:-}" ;;
