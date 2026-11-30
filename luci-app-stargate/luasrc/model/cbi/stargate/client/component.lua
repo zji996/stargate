@@ -81,7 +81,7 @@ function upgrade_actions.cfgvalue()
     '<div class="stargate-inline-form">',
     '<input type="file" id="stargate-binary" aria-label="' .. pc(ui_text("sing-box binary", "sing-box 文件")) .. '" />',
     '<button class="cbi-button cbi-button-action" type="button" data-upload-url="' .. pc(upgrade_url) .. '" data-file="stargate-binary" data-file-field="binary" data-upload-action="upgrade" data-confirm="' .. pc(ui_text("Replace sing-box with this file?", "使用此文件替换 sing-box？")) .. '"' .. upload_msg_attrs() .. '>' .. ui_text("Upload upgrade", "上传升级") .. '</button>',
-    '<button class="cbi-button" type="button" data-field="stargate_action" data-stargate-action="singbox-rollback" data-confirm="' .. pc(ui_text("Rollback sing-box?", "回滚 sing-box？")) .. '">' .. ui_text("Rollback", "执行回滚") .. '</button>',
+    '<button class="cbi-button" type="button" data-field="stargate_action" data-stargate-action="singbox-rollback" data-working="' .. pc(ui_text("Rolling back…", "回滚中…")) .. '" data-confirm="' .. pc(ui_text("Rollback sing-box?", "回滚 sing-box？")) .. '">' .. ui_text("Rollback", "执行回滚") .. '</button>',
     '</div>'
   }, "")
 end
@@ -112,11 +112,11 @@ function actions.cfgvalue()
     '</div>',
     '<div class="stargate-maint-row">',
     '<div class="stargate-maint-label">' .. ui_text("Restore default config", "恢复默认配置") .. '</div>',
-    '<div class="stargate-maint-control"><button class="cbi-button cbi-button-negative" type="button" data-field="stargate_action" data-stargate-action="reset-defaults" data-confirm="' .. pc(ui_text("Reset Stargate config to defaults and stop the service?", "将 Stargate 配置恢复默认并停止服务？")) .. '">' .. ui_text("Reset", "执行重置") .. '</button></div>',
+    '<div class="stargate-maint-control"><button class="cbi-button cbi-button-negative" type="button" data-field="stargate_action" data-stargate-action="reset-defaults" data-working="' .. pc(ui_text("Resetting…", "重置中…")) .. '" data-confirm="' .. pc(ui_text("Reset Stargate config to defaults and stop the service?", "将 Stargate 配置恢复默认并停止服务？")) .. '">' .. ui_text("Reset", "执行重置") .. '</button></div>',
     '</div>',
     '<div class="stargate-maint-row">',
     '<div class="stargate-maint-label">' .. ui_text("Rollback generated config", "回滚生成配置") .. '</div>',
-    '<div class="stargate-maint-control"><button class="cbi-button" type="button" data-field="stargate_action" data-stargate-action="rollback" data-confirm="' .. pc(ui_text("Rollback generated configuration?", "回滚生成配置？")) .. '">' .. ui_text("Rollback", "执行回滚") .. '</button></div>',
+    '<div class="stargate-maint-control"><button class="cbi-button" type="button" data-field="stargate_action" data-stargate-action="rollback" data-working="' .. pc(ui_text("Rolling back…", "回滚中…")) .. '" data-confirm="' .. pc(ui_text("Rollback generated configuration?", "回滚生成配置？")) .. '">' .. ui_text("Rollback", "执行回滚") .. '</button></div>',
     '</div>',
     '</div>'
   }, "\n")

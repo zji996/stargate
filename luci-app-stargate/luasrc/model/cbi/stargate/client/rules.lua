@@ -8,8 +8,9 @@ local trim = common.trim
 local ui_text = common.ui_text
 local rule_modes = { "blacklist", "whitelist" }
 
-local function rule_status_html(message)
+local function rule_status_info(message)
   local status = trim(sys.exec("/usr/share/stargate/stargate.sh rules-status 2>/dev/null"))
+  local is_running = status:match("Rule update:%s*running") ~= nil
   local parts = {}
   if message and message ~= "" then
     parts[#parts + 1] = '<div class="stargate-rule-ok">' .. common.pc(message) .. '</div>'
@@ -21,7 +22,7 @@ local function rule_status_html(message)
   if #parts == 0 then
     parts[#parts + 1] = '<div class="stargate-rule-status-row"><span>' .. ui_text("Rule files", "规则文件") .. '</span><strong>' .. ui_text("Not updated", "未更新") .. '</strong></div>'
   end
-  return table.concat(parts, "\n")
+  return table.concat(parts, "\n"), is_running
 end
 
 local function rule_rows_html(rows)
@@ -119,37 +120,145 @@ depends_rule_mode(custom_proxy_ips)
 actions = s:option(DummyValue, "_rules_actions", translate("Rule actions"))
 actions.rawhtml = true
 function actions.cfgvalue()
-  local base = dispatcher.build_url("admin", "services", "stargate", "rules")
+  local pc = common.pc
+  local status_html, is_running = rule_status_info(message)
+  local rules_test_url = dispatcher.build_url("admin", "services", "stargate", "rules_test")
+  local rules_status_url = dispatcher.build_url("admin", "services", "stargate", "rules_status")
+  local function js_str(v)
+    local t = tostring(v or "")
+    t = t:gsub("\\", "\\\\"):gsub("\"", "\\\""):gsub("\r", "\\r"):gsub("\n", "\\n")
+      :gsub("[<>&]", function(ch) return string.format("\\x%02X", string.byte(ch)) end)
+    return '"' .. t .. '"'
+  end
   return table.concat({
     '<style>',
-    '.stargate-rule-actions{display:grid;gap:12px;max-width:920px}',
-    '.stargate-rule-action-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}',
-    '.stargate-rule-status{display:grid;gap:8px;padding:12px;border-top:1px solid rgba(127,127,127,.18)}',
-    '.stargate-rule-status-row{display:flex;justify-content:space-between;gap:16px;font-size:13px;line-height:1.45}',
-    '.stargate-rule-status-row span{opacity:.72}',
-    '.stargate-rule-status-row strong{font-weight:600;text-align:right}',
-    '.stargate-rule-ok{padding:8px 10px;border-radius:6px;background:rgba(46,160,67,.16);color:#9fd49f}',
-    '.stargate-rule-test{display:grid;grid-template-columns:minmax(220px,1fr) auto;gap:10px;align-items:center}',
-    '.stargate-rule-test-result{grid-column:1/-1;display:grid;gap:8px;padding:12px;border:1px solid rgba(127,127,127,.18);border-radius:6px}',
-    '@media(max-width:720px){.stargate-rule-test{grid-template-columns:1fr}}',
+    '#cbi-stargate-rules-_rules_actions,#cbi-stargate-rules-_rules_actions>.cbi-value-field{min-width:0;max-width:100%;box-sizing:border-box}',
+    '.stargate-rule-actions{display:grid;gap:12px;width:100%;max-width:920px;min-width:0;box-sizing:border-box}',
+    '.stargate-rule-action-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-width:0;max-width:100%}',
+    '.stargate-rule-status{display:grid;gap:8px;padding:12px;border-top:1px solid rgba(127,127,127,.18);width:100%;max-width:100%;min-width:0;box-sizing:border-box}',
+    '.stargate-rule-status-row{display:flex;justify-content:space-between;align-items:baseline;gap:16px;font-size:13px;line-height:1.45;min-width:0}',
+    '.stargate-rule-status-row span{opacity:.74;flex:0 0 auto}',
+    '.stargate-rule-status-row strong{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}',
+    '.stargate-rule-ok{padding:8px 10px;border-radius:6px;background:rgba(46,160,67,.16);color:#2da44e;font-size:13px}',
+    '.stargate-rule-polling{padding:8px 10px;border-radius:6px;background:rgba(138,180,248,.16);color:#5c94f0;font-size:13px}',
+    '.stargate-rule-err{padding:8px 10px;border-radius:6px;background:rgba(218,54,51,.15);color:#e5534b;font-size:13px}',
+    '@media(prefers-color-scheme:dark){.stargate-rule-ok{color:#9fd49f}.stargate-rule-polling{color:#8ab4f8}.stargate-rule-err{color:#ff7b72}}',
+    '.stargate-rule-test{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;max-width:100%;min-width:0;box-sizing:border-box}',
+    '.stargate-rule-test input,.stargate-rule-test button{box-sizing:border-box;max-width:100%;min-width:0;width:100%}',
+    '.stargate-rule-test button{width:auto;white-space:nowrap;min-height:36px}',
+    '.stargate-rule-test-result{grid-column:1/-1;display:grid;gap:8px;padding:12px;border:1px solid rgba(127,127,127,.18);border-radius:6px;width:100%;max-width:100%;min-width:0;box-sizing:border-box}',
+    '.sg-rule-tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:600;line-height:1.4}',
+    '.sg-rule-tag-direct{background:rgba(46,160,67,.18);color:#2da44e}',
+    '.sg-rule-tag-proxy{background:rgba(104,117,232,.2);color:#5865d6}',
+    '.sg-rule-tag-resolve{background:rgba(210,153,34,.2);color:#b07d10}',
+    '@media(prefers-color-scheme:dark){.sg-rule-tag-direct{color:#7ee787}.sg-rule-tag-proxy{color:#9aa7ff}.sg-rule-tag-resolve{color:#e3b341}}',
+    '@media(max-width:720px){',
+    '  .stargate-rule-test{grid-template-columns:minmax(0,1fr)}',
+    '  .stargate-rule-test input,.stargate-rule-test button{width:100%;min-height:36px}',
+    '  .stargate-rule-status-row{flex-direction:column;gap:2px}',
+    '  .stargate-rule-status-row strong{text-align:left}',
+    '}',
     '</style>',
     '<div class="stargate-rule-actions">',
     '<div class="stargate-rule-action-row">',
-    '<button class="cbi-button cbi-button-apply" type="button" data-field="stargate_rules_action" data-stargate-action="update">' .. ui_text("Update base rules", "更新基础规则") .. '</button>',
-    '<button class="cbi-button" type="button" data-field="stargate_rules_action" data-stargate-action="status">' .. ui_text("Refresh status", "刷新状态") .. '</button>',
+    '<button class="cbi-button cbi-button-apply" type="button" data-field="stargate_rules_action" data-stargate-action="update" data-working="' .. pc(ui_text("Starting…", "启动中…")) .. '">' .. ui_text("Update base rules", "更新基础规则") .. '</button>',
+    '<button class="cbi-button" type="button" data-field="stargate_rules_action" data-stargate-action="status" data-working="' .. pc(ui_text("Refreshing…", "刷新中…")) .. '">' .. ui_text("Refresh status", "刷新状态") .. '</button>',
     '</div>',
-    '<div class="stargate-rule-status">' .. rule_status_html(message) .. '</div>',
+    '<div id="stargate-rule-status-box" class="stargate-rule-status" data-updating="' .. (is_running and "1" or "0") .. '">' .. status_html .. '</div>',
     '<div class="stargate-rule-test">',
-    '<input id="stargate-rules-target" class="cbi-input-text" type="text" value="" placeholder="' .. ui_text("Domain or IP", "域名或 IP") .. '" />',
-    '<input class="cbi-button" type="button" value="' .. ui_text("Test policy", "测试策略") .. '" onclick="stargateRulesTestPolicy()" />',
+    '<input id="stargate-rules-target" class="cbi-input-text" type="text" value="" placeholder="' .. pc(ui_text("Domain or IP", "域名或 IP")) .. '" />',
+    '<button id="stargate-rules-test-btn" class="cbi-button" type="button" onclick="stargateRulesTestPolicy()">' .. ui_text("Test policy", "测试策略") .. '</button>',
     '</div>',
     '</div>',
     '<script type="text/javascript">',
     '//<![CDATA[',
-    'function stargateRulesHtml(s){return String(s||"").replace(/[&<>"\']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","\'":"&#39;"}[c];});}',
-    'function stargateRulesRows(text){var html="";String(text||"").split(/\\r?\\n/).forEach(function(line){var m=line.match(/^([^:]+):\\s*(.*)$/);if(m){html+="<div class=\\"stargate-rule-status-row\\"><span>"+stargateRulesHtml(m[1])+"</span><strong>"+stargateRulesHtml(m[2])+"</strong></div>";}});return html||"<div class=\\"stargate-rule-status-row\\"><span>' .. ui_text("Result", "结果") .. '</span><strong>' .. ui_text("No result", "无结果") .. '</strong></div>";}',
-    'function stargateRulesSetResult(text){var box=document.querySelector(".stargate-rule-test");if(!box)return;var old=box.querySelector(".stargate-rule-test-result");if(old)old.parentNode.removeChild(old);var node=document.createElement("div");node.className="stargate-rule-test-result";node.innerHTML=stargateRulesRows(text);box.appendChild(node);}',
-    'function stargateRulesTestPolicy(){var input=document.getElementById("stargate-rules-target");var v=input?input.value.replace(/^\\s+|\\s+$/g,""):"";if(!v){alert("' .. ui_text("Domain or IP is required.", "请输入域名或 IP。") .. '");return;}XHR.get("' .. dispatcher.build_url("admin", "services", "stargate", "rules_test") .. '",{target:v},function(x,rv){if(rv&&rv.output){stargateRulesSetResult(rv.output);}else{stargateRulesSetResult("Result: "+(rv&&rv.ok?"OK":"Failed"));}});}',
+    '(function(){',
+    '  var testUrl=' .. js_str(rules_test_url) .. ';',
+    '  var statusUrl=' .. js_str(rules_status_url) .. ';',
+    '  var msgNeedTarget=' .. js_str(ui_text("Domain or IP is required.", "请输入域名或 IP。")) .. ';',
+    '  var msgTesting=' .. js_str(ui_text("Testing…", "测试中…")) .. ';',
+    '  var msgTestBtn=' .. js_str(ui_text("Test policy", "测试策略")) .. ';',
+    '  var msgResult=' .. js_str(ui_text("Result", "结果")) .. ';',
+    '  var msgNoResult=' .. js_str(ui_text("No result", "无结果")) .. ';',
+    '  var msgPolling=' .. js_str(ui_text("Rule update is running. Auto-refreshing every 3 seconds…", "规则更新正在进行中，每 3 秒自动刷新状态…")) .. ';',
+    '  var msgUpdateDone=' .. js_str(ui_text("Rule update completed.", "规则更新已完成。")) .. ';',
+    '  var msgUpdateFail=' .. js_str(ui_text("Rule update failed. Check logs for details.", "规则更新失败，请查看日志了解详情。")) .. ';',
+    '  function esc(s){return String(s||"").replace(/[&<>"\']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","\'":"&#39;"}[c];});}',
+    '  function formatValue(key,val){',
+    '    var k=String(key||"").toLowerCase();',
+    '    var v=String(val||"").trim();',
+    '    var vl=v.toLowerCase();',
+    '    if(k==="decision"||k==="outbound"){',
+    '      if(vl==="direct"||vl.indexOf("direct")===0)return "<span class=\\"sg-rule-tag sg-rule-tag-direct\\">"+esc(v)+"</span>";',
+    '      if(vl==="proxy"||vl.indexOf("proxy")===0||vl==="anytls-out"||vl.indexOf("out-node-")===0)return "<span class=\\"sg-rule-tag sg-rule-tag-proxy\\">"+esc(v)+"</span>";',
+    '      if(vl.indexOf("resolve")>=0||vl.indexOf("need resolution")>=0||vl==="pending")return "<span class=\\"sg-rule-tag sg-rule-tag-resolve\\">"+esc(v)+"</span>";',
+    '    }',
+    '    return esc(v);',
+    '  }',
+    '  function renderRows(text,withBadge){',
+    '    var html="";',
+    '    String(text||"").split(/\\r?\\n/).forEach(function(line){',
+    '      var m=line.match(/^([^:]+):\\s*(.*)$/);',
+    '      if(m){html+="<div class=\\"stargate-rule-status-row\\"><span>"+esc(m[1])+"</span><strong>"+(withBadge?formatValue(m[1],m[2]):esc(m[2]))+"</strong></div>";}',
+    '    });',
+    '    return html||"<div class=\\"stargate-rule-status-row\\"><span>"+esc(msgResult)+"</span><strong>"+esc(msgNoResult)+"</strong></div>";',
+    '  }',
+    '  function setResult(text){',
+    '    var box=document.querySelector(".stargate-rule-test");if(!box)return;',
+    '    var old=box.querySelector(".stargate-rule-test-result");if(old)old.parentNode.removeChild(old);',
+    '    var node=document.createElement("div");node.className="stargate-rule-test-result";node.innerHTML=renderRows(text,true);box.appendChild(node);',
+    '  }',
+    '  var testing=false;',
+    '  window.stargateRulesTestPolicy=function(){',
+    '    if(testing)return;',
+    '    var input=document.getElementById("stargate-rules-target");',
+    '    var btn=document.getElementById("stargate-rules-test-btn");',
+    '    var v=input?input.value.replace(/^\\s+|\\s+$/g,""):"";',
+    '    if(!v){alert(msgNeedTarget);if(input)input.focus();return;}',
+    '    testing=true;',
+    '    if(btn){btn.disabled=true;btn.setAttribute("aria-busy","true");btn.textContent=msgTesting;}',
+    '    fetch(testUrl+"?target="+encodeURIComponent(v),{credentials:"same-origin"})',
+    '      .then(function(r){return r.json();})',
+    '      .then(function(rv){',
+    '        if(rv&&rv.output){setResult(rv.output);}',
+    '        else{setResult("Result: "+(rv&&rv.ok?"OK":"Failed"));}',
+    '      })',
+    '      .catch(function(){setResult("Result: Failed");})',
+    '      .finally(function(){',
+    '        testing=false;',
+    '        if(btn){btn.disabled=false;btn.removeAttribute("aria-busy");btn.textContent=msgTestBtn;}',
+    '      });',
+    '  };',
+    '  var targetInput=document.getElementById("stargate-rules-target");',
+    '  if(targetInput){',
+    '    targetInput.addEventListener("keydown",function(e){',
+    '      if(e.key==="Enter"||e.keyCode===13){e.preventDefault();e.stopPropagation();window.stargateRulesTestPolicy();}',
+    '    });',
+    '  }',
+    '  var statusBox=document.getElementById("stargate-rule-status-box");',
+    '  if(statusBox&&(statusBox.getAttribute("data-updating")==="1"||/Rule update\\s*running/i.test(statusBox.textContent||""))){',
+    '    var banner=document.createElement("div");banner.className="stargate-rule-polling";banner.textContent=msgPolling;',
+    '    statusBox.insertBefore(banner,statusBox.firstChild);',
+    '    var pollTimer=window.setInterval(function(){',
+    '      fetch(statusUrl,{credentials:"same-origin"})',
+    '        .then(function(r){return r.json();})',
+    '        .then(function(rv){',
+    '          if(!rv||typeof rv.output!=="string"||!rv.output)return;',
+    '          var stillRunning=/^Rule update:\\s*running\\s*$/im.test(rv.output);',
+    '          var failed=/^Rule update:\\s*failed\\s*$/im.test(rv.output);',
+    '          var head="";',
+    '          if(stillRunning){head="<div class=\\"stargate-rule-polling\\">"+esc(msgPolling)+"</div>";}',
+    '          else{',
+    '            window.clearInterval(pollTimer);',
+    '            statusBox.setAttribute("data-updating","0");',
+    '            head=failed?("<div class=\\"stargate-rule-err\\">"+esc(msgUpdateFail)+"</div>"):("<div class=\\"stargate-rule-ok\\">"+esc(msgUpdateDone)+"</div>");',
+    '          }',
+    '          statusBox.innerHTML=head+renderRows(rv.output,false);',
+    '        })',
+    '        .catch(function(){});',
+    '    },3000);',
+    '  }',
+    '})();',
     '//]]>',
     '</script>'
   }, "\n")

@@ -672,3 +672,243 @@ msgstr "在防火墙层拒绝局域网 UDP/443，让浏览器和应用从 HTTP/3
 
 msgid "Reject forwarded UDP to common STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) on managed LAN/NetBird interfaces. Other ports and router-originated traffic are not blocked. Using an HTTP/SOCKS proxy for web requests does not guarantee that WebRTC uses a remote proxy exit. Re-apply forwarding after changing this option."
 msgstr "拒绝受管 LAN/NetBird 接口转发到常见 STUN/TURN 端口（3478-3481、5349-5350、19302-19309）的 UDP；不拦截其他端口或路由器自身发出的流量。网页使用 HTTP/SOCKS 代理不代表 WebRTC 一定走远端代理出口。修改后需要重新应用转发。"
+
+msgid "Manage AnyTLS and VLESS nodes. Use a node to copy it into the active sing-box config."
+msgstr "管理 AnyTLS 与 VLESS 节点列表。使用节点会复制到当前 sing-box 配置。"
+
+msgid "Protocol"
+msgstr "协议"
+
+msgid "Security"
+msgstr "传输安全"
+
+msgid "Fingerprint"
+msgstr "TLS 指纹"
+
+msgid "Reality Public Key (pbk)"
+msgstr "Reality 公钥 (pbk)"
+
+msgid "Reality Short ID (sid)"
+msgstr "Reality Short ID (sid)"
+
+msgid "Transport"
+msgstr "传输方式"
+
+msgid "Flow"
+msgstr "流控 (Flow)"
+
+msgid "Path"
+msgstr "路径 (Path)"
+
+msgid "Host"
+msgstr "伪装域名 (Host)"
+
+msgid "gRPC Service Name"
+msgstr "gRPC 服务名"
+
+msgid "XHTTP Mode"
+msgstr "XHTTP 模式"
+
+msgid "XHTTP Extra JSON"
+msgstr "XHTTP 扩展 JSON"
+
+msgid "Keep unchanged if empty"
+msgstr "留空则不修改"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Node list"
+msgstr "节点列表"
+
+msgid "Not installed"
+msgstr "未安装"
+
+msgid "Xray helper engine:"
+msgstr "Xray 辅助引擎："
+
+msgid "Xray helper core"
+msgstr "Xray 辅助核心"
+
+msgid "Dedicated proxy ports"
+msgstr "独立分流端口"
+
+msgid "Add node"
+msgstr "添加节点"
+
+msgid "Add by link"
+msgstr "通过链接添加"
+
+msgid "Active"
+msgstr "当前"
+
+msgid "No TLS"
+msgstr "无 TLS"
+
+msgid "Insecure"
+msgstr "不验证"
+
+msgid "TLS verify"
+msgstr "验证 TLS"
+
+msgid "Use this node"
+msgstr "使用此节点"
+
+msgid "Delete this node?"
+msgstr "删除此节点？"
+
+msgid "No nodes yet"
+msgstr "还没有节点"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "Add node by link"
+msgstr "通过链接添加节点"
+
+msgid "Node link (anytls:// or vless://)"
+msgstr "节点链接（支持 anytls:// 或 vless://）"
+
+msgid "anytls://password@example.com:443/?sni=example.com#name or vless://uuid@example.com:443?security=reality&type=xhttp#name"
+msgstr "anytls://password@example.com:443/?sni=example.com#名称 或 vless://uuid@example.com:443?security=reality&type=xhttp#名称"
+
+msgid "Supports anytls:// and vless:// links (Reality, TLS, TCP, WebSocket, gRPC, HTTP, HTTPUpgrade, XHTTP)."
+msgstr "支持导入 anytls:// 与 vless:// 分享链接（兼容 Reality / TLS / TCP / WS / gRPC / HTTP / HTTPUpgrade / XHTTP）。"
+
+msgid "Edit node"
+msgstr "编辑节点"
+
+msgid "Detected: "
+msgstr "已识别："
+
+msgid "Link must start with anytls:// or vless://"
+msgstr "链接须以 anytls:// 或 vless:// 开头"
+
+msgid "Loading node details…"
+msgstr "正在加载节点详情…"
+
+msgid "Failed to load full node details: "
+msgstr "加载节点详情失败："
+
+msgid "Saving…"
+msgstr "提交中…"
+
+msgid "Applying…"
+msgstr "应用中…"
+
+msgid "Cleaning…"
+msgstr "清理中…"
+
+msgid "Deleting…"
+msgstr "删除中…"
+
+msgid "Removing…"
+msgstr "移除中…"
+
+msgid "Rolling back…"
+msgstr "回滚中…"
+
+msgid "Resetting…"
+msgstr "重置中…"
+
+msgid "Clearing…"
+msgstr "清理中…"
+
+msgid "Starting…"
+msgstr "启动中…"
+
+msgid "Refreshing…"
+msgstr "刷新中…"
+
+msgid "Testing…"
+msgstr "测试中…"
+
+msgid "Copy address"
+msgstr "复制地址"
+
+msgid "Copied"
+msgstr "已复制"
+
+msgid "Copy failed"
+msgstr "复制失败"
+
+msgid "Test"
+msgstr "测试连通"
+
+msgid "Probe failed"
+msgstr "测试失败"
+
+msgid "Purpose / Protocol"
+msgstr "端口用途 / 协议"
+
+msgid "Listen"
+msgstr "监听地址"
+
+msgid "SOCKS Port"
+msgstr "SOCKS 端口"
+
+msgid "HTTP Port"
+msgstr "HTTP 端口"
+
+msgid "Bound Node"
+msgstr "绑定出口节点"
+
+msgid "Inbound Ports"
+msgstr "分流与入站端口"
+
+msgid "Main inbound node"
+msgstr "主入站绑定出口"
+
+msgid "None (please add and select an active node above)"
+msgstr "未设置（请在上方添加并选择主节点）"
+
+msgid "Fixed binding: carries transparent proxy and default local proxy"
+msgstr "固定绑定：承载透明代理与本机默认代理"
+
+msgid "Dedicated Inbound Ports"
+msgstr "独立分流端口列表"
+
+msgid "+ Add dedicated port"
+msgstr "+ 添加独立端口"
+
+msgid "No dedicated ports configured yet."
+msgstr "尚未配置独立分流端口。需要给局域网设备单独分流时可点击上方添加。"
+
+msgid "Remove dedicated port for this node?"
+msgstr "移除此节点的独立端口？"
+
+msgid "Configure dedicated port"
+msgstr "配置独立端口"
+
+msgid "Add dedicated port"
+msgstr "添加独立端口"
+
+msgid "Edit dedicated port"
+msgstr "编辑独立端口"
+
+msgid "Port purpose / remark"
+msgstr "端口用途 / 备注"
+
+msgid "Bind egress node"
+msgstr "绑定出口节点"
+
+msgid "Dedicated SOCKS port"
+msgstr "独立 SOCKS 端口"
+
+msgid "Dedicated HTTP port"
+msgstr "独立 HTTP 端口"
+
+msgid "Rule update is running. Auto-refreshing every 3 seconds…"
+msgstr "规则更新正在进行中，每 3 秒自动刷新状态…"
+
+msgid "Rule update completed."
+msgstr "规则更新已完成。"
+
+msgid "Rule update failed. Check logs for details."
+msgstr "规则更新失败，请查看日志了解详情。"
+
+msgid "Runtime synced."
+msgstr "运行态已同步。"
+
+msgid "Runtime sync failed:"
+msgstr "运行态同步失败："

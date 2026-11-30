@@ -14,9 +14,22 @@ form:has(.sg-overview) .cbi-page-actions{max-width:1040px;margin:0 auto;box-sizi
 #cbi-stargate:has(.sg-overview) input[type=checkbox]{margin:0!important;width:20px;height:20px;accent-color:#6875e8;vertical-align:middle;cursor:pointer}
 .sg-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 24px}
 .sg-runtime{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:600}
-.sg-dot{width:9px;height:9px;border-radius:50%;background:#9298a4}
+.sg-dot{width:9px;height:9px;border-radius:50%;background:#9298a4;flex:0 0 auto}
 .sg-dot-on{background:#3fb98a;box-shadow:0 0 0 4px rgba(63,185,138,.12)}
+.sg-dot-err{background:#d56760;box-shadow:0 0 0 4px rgba(213,103,96,.16)}
 .sg-version{font-size:13px;opacity:.65}
+.sg-xray-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin:0 0 14px;border:1px solid rgba(128,128,128,.24);border-radius:8px;background:rgba(128,128,128,.04);font-size:13px;box-sizing:border-box;max-width:100%}
+.sg-xray-label{opacity:.76;font-weight:500}
+.sg-xray-state{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.sg-aux-section{margin:0 0 18px;box-sizing:border-box;max-width:100%}
+.sg-aux-title{font-size:12px;font-weight:600;opacity:.7;margin:0 0 8px}
+.sg-aux-chips{display:flex;flex-wrap:wrap;gap:8px;max-width:100%}
+.sg-aux-chip{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;padding:5px 10px;border:1px solid rgba(128,128,128,.26);border-radius:999px;background:rgba(128,128,128,.06);font-size:12px;line-height:1.4;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.sg-aux-ports{font-weight:600;font-variant-numeric:tabular-nums;color:#5c7cfa}
+.sg-aux-sep{opacity:.45}
+.sg-aux-name{font-weight:500}
+.sg-aux-proto{opacity:.82;font-size:11px;font-weight:600}
+@media(prefers-color-scheme:dark){.sg-aux-ports{color:#8ab4f8}}
 .sg-probes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:22px}
 .sg-probe{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;min-height:62px;padding:16px!important;border:1px solid rgba(128,128,128,.28)!important;border-radius:8px!important;box-sizing:border-box;background:rgba(128,128,128,.04)!important;color:inherit!important;font:inherit!important;text-align:left;cursor:pointer;box-shadow:none!important}
 .sg-probe:hover{border-color:#7884e8!important;background:rgba(104,117,232,.08)!important}

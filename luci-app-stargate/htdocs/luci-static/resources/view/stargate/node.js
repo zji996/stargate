@@ -28,13 +28,14 @@ return view.extend({
     var nextPorts = (data && data[1]) || { socks: '10818', http: '10819' };
     var m = new form.Map('stargate', _('Node'));
 
-    m.description = _('Manage a small AnyTLS node list. Use a node to copy it into the active sing-box config.');
+    m.description = _('Manage AnyTLS and VLESS nodes. Use a node to copy it into the active sing-box config.');
 
     var s = m.section(form.NamedSection, 'node', 'node', _('Active node'));
     s.anonymous = true;
 
-    var type = s.option(form.ListValue, 'type', _('Type'));
+    var type = s.option(form.ListValue, 'type', _('Protocol'));
     type.value('anytls', 'AnyTLS');
+    type.value('vless', 'VLESS');
     type.default = 'anytls';
 
     var label = s.option(form.Value, 'label', _('Label'));
@@ -50,14 +51,81 @@ return view.extend({
 
     var password = s.option(form.Value, 'password', _('Password'));
     password.password = true;
-    password.rmempty = false;
+    password.depends('type', 'anytls');
+
+    var uuid = s.option(form.Value, 'uuid', 'UUID');
+    uuid.password = true;
+    uuid.depends('type', 'vless');
+
+    var security = s.option(form.ListValue, 'security', _('Security'));
+    security.value('reality', 'Reality');
+    security.value('tls', 'TLS');
+    security.value('none', 'None');
+    security.default = 'reality';
+    security.depends('type', 'vless');
 
     var sni = s.option(form.Value, 'sni', _('SNI'));
     sni.placeholder = 'example.com';
 
+    var fp = s.option(form.Value, 'fp', _('Fingerprint'));
+    fp.default = 'chrome';
+    fp.placeholder = 'chrome';
+    fp.depends('type', 'vless');
+
+    var pbk = s.option(form.Value, 'pbk', _('Reality Public Key (pbk)'));
+    pbk.depends({ type: 'vless', security: 'reality' });
+
+    var sid = s.option(form.Value, 'sid', _('Reality Short ID (sid)'));
+    sid.depends({ type: 'vless', security: 'reality' });
+
+    var transport = s.option(form.ListValue, 'transport', _('Transport'));
+    transport.value('tcp', 'TCP');
+    transport.value('ws', 'WebSocket (ws)');
+    transport.value('grpc', 'gRPC');
+    transport.value('http', 'HTTP');
+    transport.value('httpupgrade', 'HTTPUpgrade');
+    transport.value('xhttp', 'XHTTP');
+    transport.default = 'tcp';
+    transport.depends('type', 'vless');
+
+    var flow = s.option(form.Value, 'flow', _('Flow'));
+    flow.placeholder = 'xtls-rprx-vision';
+    flow.depends('type', 'vless');
+
+    var path = s.option(form.Value, 'path', _('Path'));
+    path.placeholder = '/';
+    path.depends({ type: 'vless', transport: 'ws' });
+    path.depends({ type: 'vless', transport: 'http' });
+    path.depends({ type: 'vless', transport: 'httpupgrade' });
+    path.depends({ type: 'vless', transport: 'xhttp' });
+
+    var host = s.option(form.Value, 'host', _('Host'));
+    host.placeholder = 'example.com';
+    host.depends({ type: 'vless', transport: 'ws' });
+    host.depends({ type: 'vless', transport: 'http' });
+    host.depends({ type: 'vless', transport: 'httpupgrade' });
+    host.depends({ type: 'vless', transport: 'xhttp' });
+
+    var serviceName = s.option(form.Value, 'service_name', _('gRPC Service Name'));
+    serviceName.depends({ type: 'vless', transport: 'grpc' });
+
+    var xhttpMode = s.option(form.ListValue, 'xhttp_mode', _('XHTTP Mode'));
+    xhttpMode.value('auto', 'auto');
+    xhttpMode.value('packet-up', 'packet-up');
+    xhttpMode.value('stream-up', 'stream-up');
+    xhttpMode.value('stream-one', 'stream-one');
+    xhttpMode.default = 'auto';
+    xhttpMode.depends({ type: 'vless', transport: 'xhttp' });
+
+    var xhttpExtra = s.option(form.TextValue, 'xhttp_extra', _('XHTTP Extra JSON'));
+    xhttpExtra.rows = 3;
+    xhttpExtra.depends({ type: 'vless', transport: 'xhttp' });
+
     var insecure = s.option(form.Flag, 'insecure', _('Allow insecure TLS'));
     insecure.default = '1';
     insecure.rmempty = false;
+    insecure.depends('type', 'anytls');
+    insecure.depends({ type: 'vless', security: 'tls' });
 
     var i = m.section(form.NamedSection, 'inbound', 'inbound', _('Inbound ports'));
     i.description = _('Global default inbound and dedicated proxy inbounds. Dedicated ports can be bound to specific egress nodes for device-specific routing.');

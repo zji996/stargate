@@ -136,4 +136,84 @@ function M.depends_any(option, field, values)
   end
 end
 
+function M.parse_node_line(line)
+  if type(line) ~= "string" or line == "" then return nil end
+  local cols = {}
+  local pos = 1
+  local len = #line
+  while true do
+    local tab = line:find("\t", pos, true)
+    if tab then
+      cols[#cols + 1] = line:sub(pos, tab - 1)
+      pos = tab + 1
+    else
+      cols[#cols + 1] = line:sub(pos, len)
+      break
+    end
+  end
+  if #cols < 8 or cols[1] == "" then return nil end
+  local node_type = cols[3]
+  if not node_type or node_type == "" then node_type = "anytls" end
+  return {
+    id = cols[1] or "",
+    active = cols[2] or "0",
+    type = node_type,
+    label = cols[4] or "",
+    server = cols[5] or "",
+    port = cols[6] or "",
+    sni = cols[7] or "",
+    insecure = cols[8] or "0",
+    enable_port = cols[9] or "0",
+    socks_port = cols[10] or "",
+    http_port = cols[11] or "",
+    listen = cols[12] or "",
+    port_label = cols[13] or "",
+    transport = cols[14] or "",
+    security = cols[15] or "",
+    flow = cols[16] or ""
+  }
+end
+
+function M.protocol_badge(node_type, security, transport)
+  local t = tostring(node_type or ""):lower()
+  if t == "" or t == "anytls" then
+    return "AnyTLS"
+  end
+  if t == "vless" then
+    local parts = { "VLESS" }
+    local sec = tostring(security or ""):lower()
+    local tr = tostring(transport or ""):lower()
+    if sec == "reality" then
+      parts[#parts + 1] = "Reality"
+    elseif sec == "tls" then
+      parts[#parts + 1] = "TLS"
+    end
+    local tr_labels = {
+      xhttp = "XHTTP",
+      ws = "WS",
+      grpc = "gRPC",
+      http = "HTTP",
+      httpupgrade = "HTTPUpgrade"
+    }
+    if tr_labels[tr] then
+      parts[#parts + 1] = tr_labels[tr]
+    end
+    return table.concat(parts, "·")
+  end
+  return tostring(node_type)
+end
+
+function M.read_status_json()
+  local ok_sys, sys = pcall(require, "luci.sys")
+  local ok_json, jsonc = pcall(require, "luci.jsonc")
+  if not ok_sys or not ok_json then return {} end
+  local raw = sys.exec("/usr/share/stargate/stargate.sh status 2>/dev/null")
+  if type(raw) ~= "string" or raw == "" then return {} end
+  local parsed = jsonc.parse(raw)
+  if type(parsed) == "table" then
+    return parsed
+  end
+  return {}
+end
+
 return M

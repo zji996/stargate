@@ -1,5 +1,6 @@
 local sys = require "luci.sys"
 local dispatcher = require "luci.dispatcher"
+local fs = require "nixio.fs"
 local common = require "luci.model.stargate.common"
 local text = common.ui_text
 local pc = common.pc
@@ -14,36 +15,90 @@ s.anonymous = true
 local dashboard = s:option(DummyValue, "_dashboard", "")
 dashboard.rawhtml = true
 function dashboard.cfgvalue()
-  local running = sys.call("/etc/init.d/stargate status >/dev/null 2>&1") == 0
+  local status = common.read_status_json()
+  local running = (status.service == "running") or (sys.call("/etc/init.d/stargate status >/dev/null 2>&1") == 0)
   local node_server = common.uci_get("stargate", "node", "server", "")
   local node_password = common.uci_get("stargate", "node", "password", "")
-  local ready = (node_server ~= "" and node_password ~= "")
-  local bin = common.uci_get("stargate", "global", "singbox_bin", "/usr/bin/sing-box")
-  local version = common.trim(sys.exec(common.shellquote(bin) .. " version 2>/dev/null | head -1")):match("version%s+(%S+)") or "—"
+  local node_uuid = common.uci_get("stargate", "node", "uuid", "")
+  local ready = (status.node_ready == true) or (node_server ~= "" and (node_password ~= "" or node_uuid ~= ""))
+  local version = tostring(status.singbox or ""):match("version%s+(%S+)")
+  if not version or version == "" then
+    local bin = common.uci_get("stargate", "global", "singbox_bin", "/usr/bin/sing-box")
+    version = common.trim(sys.exec(common.shellquote(bin) .. " version 2>/dev/null | head -1")):match("version%s+(%S+)") or "—"
+  end
   local result = {
-    '<link rel="stylesheet" href="' .. pc(resource) .. '/stargate-overview.css?v=2" />',
+    '<link rel="stylesheet" href="' .. pc(resource) .. '/stargate-overview.css?v=3" />',
     '<script src="' .. pc(resource) .. '/stargate-overview.js?v=2" defer></script>',
     '<div class="sg-overview" data-probe-url="' .. pc(dispatcher.build_url("admin", "services", "stargate", "connect_status")) .. '">',
     '<div class="sg-summary"><span class="sg-runtime"><span class="sg-dot ' .. (running and 'sg-dot-on' or '') .. '"></span>' .. text(running and "Running" or "Stopped", running and "运行中" or "未运行") .. '</span><span class="sg-version">sing-box ' .. pc(version) .. '</span></div>',
     ready and '' or '<a class="sg-empty" href="' .. pc(dispatcher.build_url("admin", "services", "stargate", "node")) .. '">' .. text("Add and select a node", "添加并选择节点") .. '</a>',
   }
-  local aux_list = {}
-  local node_rows = sys.exec("/usr/share/stargate/stargate.sh node-list 2>/dev/null")
-  for line in node_rows:gmatch("[^\r\n]+") do
-    local _, _, _, label, _, _, _, _, enable_port, socks_port, http_port, listen, port_label = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t?([^\t]*)$")
-    if enable_port == "1" then
-      local ports = {}
-      if socks_port and socks_port ~= "" then ports[#ports + 1] = "SOCKS " .. (listen or "0.0.0.0") .. ":" .. socks_port end
-      if http_port and http_port ~= "" then ports[#ports + 1] = "HTTP " .. (listen or "0.0.0.0") .. ":" .. http_port end
-      if #ports > 0 then
-        local displayName = (port_label and port_label ~= "") and (port_label .. " (" .. (label or "") .. ")") or (label or "")
-        aux_list[#aux_list + 1] = '<li>' .. pc(displayName) .. ' (' .. pc(table.concat(ports, ", ")) .. ')</li>'
+
+  if status.xray_required == true then
+    local xray_bin = tostring(status.xray_bin or "/usr/bin/xray")
+    if xray_bin == "" then xray_bin = "/usr/bin/xray" end
+    local xray_svc = tostring(status.xray_service or ""):lower()
+    local xray_dot = ""
+    local xray_state = text("Stopped", "已停止")
+    if xray_svc == "running" then
+      xray_dot = "sg-dot-on"
+      xray_state = text("Running", "运行中")
+    elseif xray_svc == "missing" or xray_svc == "not_installed" or not fs.access(xray_bin) then
+      xray_dot = "sg-dot-err"
+      xray_state = text("Not installed", "未安装")
+    end
+    result[#result + 1] = '<div class="sg-xray-row"><span class="sg-xray-label">' .. text("Xray helper core", "Xray 辅助核心") .. '</span><span class="sg-xray-state"><span class="sg-dot ' .. xray_dot .. '"></span>' .. pc(xray_state) .. '</span></div>'
+  end
+
+  local aux_items = {}
+  if type(status.aux_nodes) == "table" then
+    for _, aux in ipairs(status.aux_nodes) do
+      if type(aux) == "table" then
+        aux_items[#aux_items + 1] = {
+          socks_port = tostring(aux.socks_port or ""),
+          http_port = tostring(aux.http_port or ""),
+          port_label = tostring(aux.port_label or ""),
+          label = tostring(aux.label or ""),
+          type = tostring(aux.type or "anytls"),
+          security = tostring(aux.security or ""),
+          transport = tostring(aux.transport or "")
+        }
+      end
+    end
+  else
+    local node_rows = sys.exec("/usr/share/stargate/stargate.sh node-list 2>/dev/null")
+    for line in node_rows:gmatch("[^\r\n]+") do
+      local item = common.parse_node_line(line)
+      if item and item.enable_port == "1" then
+        aux_items[#aux_items + 1] = item
       end
     end
   end
-  if #aux_list > 0 then
-    result[#result + 1] = '<div style="margin:10px 0;font-size:13px;"><div style="font-weight:600;margin-bottom:4px;">' .. text("Dedicated proxy ports:", "独立代理端口：") .. '</div><ul style="margin:0;padding-left:18px;list-style:disc;">' .. table.concat(aux_list, "") .. '</ul></div>'
+
+  local aux_chips = {}
+  for _, aux in ipairs(aux_items) do
+    local port_text = ""
+    if aux.socks_port ~= "" and aux.http_port ~= "" then
+      port_text = aux.socks_port .. "/" .. aux.http_port
+    elseif aux.socks_port ~= "" then
+      port_text = "SOCKS " .. aux.socks_port
+    elseif aux.http_port ~= "" then
+      port_text = "HTTP " .. aux.http_port
+    end
+    if port_text ~= "" then
+      local name_text = (aux.port_label ~= "") and aux.port_label or aux.label
+      local proto_text = common.protocol_badge(aux.type, aux.security, aux.transport)
+      aux_chips[#aux_chips + 1] = '<span class="sg-aux-chip">' ..
+        '<span class="sg-aux-ports">' .. pc(port_text) .. '</span>' ..
+        (name_text ~= "" and ('<span class="sg-aux-sep">·</span><span class="sg-aux-name">' .. pc(name_text) .. '</span>') or '') ..
+        '<span class="sg-aux-sep">·</span><span class="sg-aux-proto">' .. pc(proto_text) .. '</span>' ..
+        '</span>'
+    end
   end
+  if #aux_chips > 0 then
+    result[#result + 1] = '<div class="sg-aux-section"><div class="sg-aux-title">' .. text("Dedicated proxy ports", "独立分流端口") .. '</div><div class="sg-aux-chips">' .. table.concat(aux_chips, "") .. '</div></div>'
+  end
+
   result[#result + 1] = '<div class="sg-probes" aria-label="' .. text("Proxy connectivity", "代理连通性") .. '">'
   for _, item in ipairs({{"baidu", text("Baidu", "百度")}, {"google", text("Google", "谷歌")}, {"github", "GitHub"}}) do
     result[#result + 1] = '<button type="button" class="sg-probe" data-target="' .. item[1] .. '" data-checking="' .. pc(text("Checking…", "检测中…")) .. '" data-failed="' .. pc(text("Failed", "未连通")) .. '"><span>' .. item[2] .. '</span><span class="sg-probe-result" aria-live="polite">' .. text("Check", "检测") .. '</span></button>'

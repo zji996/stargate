@@ -43,7 +43,7 @@ function logs.cfgvalue()
     '<div class="stargate-log-actions">',
     '<a class="cbi-button" href="' .. pc(base) .. '">' .. ui_text("Filtered logs", "过滤日志") .. '</a>',
     '<a class="cbi-button" href="' .. pc(base) .. '?raw=1">' .. ui_text("Raw logs", "原始日志") .. '</a>',
-    '<button type="button" class="cbi-button cbi-button-reset" data-field="stargate_logs_action" data-stargate-action="clear" data-confirm="' .. pc(ui_text("Clear Stargate and system logs?", "清空 Stargate 和系统日志？")) .. '">' .. ui_text("Clear logs", "清理日志") .. '</button>',
+    '<button type="button" class="cbi-button cbi-button-reset" data-field="stargate_logs_action" data-stargate-action="clear" data-working="' .. pc(ui_text("Clearing…", "清理中…")) .. '" data-confirm="' .. pc(ui_text("Clear Stargate and system logs?", "清空 Stargate 和系统日志？")) .. '">' .. ui_text("Clear logs", "清理日志") .. '</button>',
     '</div>',
     '<pre class="stargate-log-box">' .. util.pcdata(output) .. '</pre>'
   }, "\n")

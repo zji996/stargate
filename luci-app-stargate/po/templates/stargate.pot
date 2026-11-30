@@ -671,3 +671,243 @@ msgstr ""
 
 msgid "Reject forwarded UDP to common STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) on managed LAN/NetBird interfaces. Other ports and router-originated traffic are not blocked. Using an HTTP/SOCKS proxy for web requests does not guarantee that WebRTC uses a remote proxy exit. Re-apply forwarding after changing this option."
 msgstr ""
+
+msgid "Manage AnyTLS and VLESS nodes. Use a node to copy it into the active sing-box config."
+msgstr ""
+
+msgid "Protocol"
+msgstr ""
+
+msgid "Security"
+msgstr ""
+
+msgid "Fingerprint"
+msgstr ""
+
+msgid "Reality Public Key (pbk)"
+msgstr ""
+
+msgid "Reality Short ID (sid)"
+msgstr ""
+
+msgid "Transport"
+msgstr ""
+
+msgid "Flow"
+msgstr ""
+
+msgid "Path"
+msgstr ""
+
+msgid "Host"
+msgstr ""
+
+msgid "gRPC Service Name"
+msgstr ""
+
+msgid "XHTTP Mode"
+msgstr ""
+
+msgid "XHTTP Extra JSON"
+msgstr ""
+
+msgid "Keep unchanged if empty"
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Node list"
+msgstr ""
+
+msgid "Not installed"
+msgstr ""
+
+msgid "Xray helper engine:"
+msgstr ""
+
+msgid "Xray helper core"
+msgstr ""
+
+msgid "Dedicated proxy ports"
+msgstr ""
+
+msgid "Add node"
+msgstr ""
+
+msgid "Add by link"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "No TLS"
+msgstr ""
+
+msgid "Insecure"
+msgstr ""
+
+msgid "TLS verify"
+msgstr ""
+
+msgid "Use this node"
+msgstr ""
+
+msgid "Delete this node?"
+msgstr ""
+
+msgid "No nodes yet"
+msgstr ""
+
+msgid "Add"
+msgstr ""
+
+msgid "Add node by link"
+msgstr ""
+
+msgid "Node link (anytls:// or vless://)"
+msgstr ""
+
+msgid "anytls://password@example.com:443/?sni=example.com#name or vless://uuid@example.com:443?security=reality&type=xhttp#name"
+msgstr ""
+
+msgid "Supports anytls:// and vless:// links (Reality, TLS, TCP, WebSocket, gRPC, HTTP, HTTPUpgrade, XHTTP)."
+msgstr ""
+
+msgid "Edit node"
+msgstr ""
+
+msgid "Detected: "
+msgstr ""
+
+msgid "Link must start with anytls:// or vless://"
+msgstr ""
+
+msgid "Loading node details…"
+msgstr ""
+
+msgid "Failed to load full node details: "
+msgstr ""
+
+msgid "Saving…"
+msgstr ""
+
+msgid "Applying…"
+msgstr ""
+
+msgid "Cleaning…"
+msgstr ""
+
+msgid "Deleting…"
+msgstr ""
+
+msgid "Removing…"
+msgstr ""
+
+msgid "Rolling back…"
+msgstr ""
+
+msgid "Resetting…"
+msgstr ""
+
+msgid "Clearing…"
+msgstr ""
+
+msgid "Starting…"
+msgstr ""
+
+msgid "Refreshing…"
+msgstr ""
+
+msgid "Testing…"
+msgstr ""
+
+msgid "Copy address"
+msgstr ""
+
+msgid "Copied"
+msgstr ""
+
+msgid "Copy failed"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Probe failed"
+msgstr ""
+
+msgid "Purpose / Protocol"
+msgstr ""
+
+msgid "Listen"
+msgstr ""
+
+msgid "SOCKS Port"
+msgstr ""
+
+msgid "HTTP Port"
+msgstr ""
+
+msgid "Bound Node"
+msgstr ""
+
+msgid "Inbound Ports"
+msgstr ""
+
+msgid "Main inbound node"
+msgstr ""
+
+msgid "None (please add and select an active node above)"
+msgstr ""
+
+msgid "Fixed binding: carries transparent proxy and default local proxy"
+msgstr ""
+
+msgid "Dedicated Inbound Ports"
+msgstr ""
+
+msgid "+ Add dedicated port"
+msgstr ""
+
+msgid "No dedicated ports configured yet."
+msgstr ""
+
+msgid "Remove dedicated port for this node?"
+msgstr ""
+
+msgid "Configure dedicated port"
+msgstr ""
+
+msgid "Add dedicated port"
+msgstr ""
+
+msgid "Edit dedicated port"
+msgstr ""
+
+msgid "Port purpose / remark"
+msgstr ""
+
+msgid "Bind egress node"
+msgstr ""
+
+msgid "Dedicated SOCKS port"
+msgstr ""
+
+msgid "Dedicated HTTP port"
+msgstr ""
+
+msgid "Rule update is running. Auto-refreshing every 3 seconds…"
+msgstr ""
+
+msgid "Rule update completed."
+msgstr ""
+
+msgid "Rule update failed. Check logs for details."
+msgstr ""
+
+msgid "Runtime synced."
+msgstr ""
+
+msgid "Runtime sync failed:"
+msgstr ""

@@ -18,10 +18,21 @@
   window.addEventListener('load', syncSurface);
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncSurface);
   var feedback = document.getElementById('stargate-feedback');
-  function message(text) {
+  function message(text, kind) {
     if (!feedback) return;
     feedback.textContent = text;
+    feedback.classList.remove('sg-feedback-ok', 'sg-feedback-err');
+    if (kind === 'ok') feedback.classList.add('sg-feedback-ok');
+    else if (kind === 'err') feedback.classList.add('sg-feedback-err');
     feedback.scrollIntoView({ block: 'nearest' });
+  }
+  function setWorkingState(button) {
+    if (!button) return;
+    var label = button.dataset.working || 'Working...';
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    if (button.tagName === 'INPUT') button.value = label;
+    else button.textContent = label;
   }
   function setHidden(name, value) {
     var input = form.querySelector('input[name="' + name + '"]');
@@ -35,14 +46,16 @@
   }
   document.addEventListener('click', function(ev) {
     var button = ev.target.closest('[data-stargate-action]');
-    if (!button) return;
+    if (!button || button.disabled) return;
     ev.preventDefault();
     if (button.dataset.confirm && !window.confirm(button.dataset.confirm)) return;
     var field = button.dataset.field;
     if (field) setHidden(field, button.dataset.stargateAction);
     if (button.dataset.node) setHidden('node_id', button.dataset.node);
     if (button.dataset.portNode) setHidden('port_node_id', button.dataset.portNode);
-    form.requestSubmit();
+    setWorkingState(button);
+    if (typeof form.requestSubmit === 'function') form.requestSubmit();
+    else form.submit();
   });
   document.querySelectorAll('[data-upload-url]').forEach(function(button) {
     button.addEventListener('click', async function() {
@@ -52,7 +65,7 @@
       var failedMsg = button.dataset.msgFailed || 'Operation failed';
       var fileInput = document.getElementById(button.dataset.file);
       var file = fileInput && fileInput.files && fileInput.files[0];
-      if (!file) { message(noFileMsg); return; }
+      if (!file) { message(noFileMsg, 'err'); return; }
       if (button.dataset.confirm && !window.confirm(button.dataset.confirm)) return;
       var tokenEl = form.querySelector('[name="token"]');
       var token = tokenEl ? tokenEl.value : '';
@@ -60,7 +73,8 @@
       data.append('token', token);
       data.append(button.dataset.uploadAction, '1');
       data.append(button.dataset.fileField, file);
-      button.disabled = true;
+      var origText = button.tagName === 'INPUT' ? button.value : button.textContent;
+      setWorkingState(button);
       message(workingMsg);
       try {
         var headers = {};
@@ -78,12 +92,15 @@
         if (!result || !result.ok) {
           throw new Error((result && result.output) || failedMsg);
         }
-        message(result.output || doneMsg);
+        message(result.output || doneMsg, 'ok');
         window.setTimeout(function() { window.location.reload(); }, 800);
       } catch (e) {
-        message(failedMsg + ': ' + (e && e.message ? e.message : String(e)));
+        message(failedMsg + ': ' + (e && e.message ? e.message : String(e)), 'err');
       } finally {
         button.disabled = false;
+        button.removeAttribute('aria-busy');
+        if (button.tagName === 'INPUT') button.value = origText;
+        else button.textContent = origText;
       }
     });
   });

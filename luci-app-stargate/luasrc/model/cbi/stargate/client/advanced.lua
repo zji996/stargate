@@ -46,8 +46,8 @@ function actions.cfgvalue()
     '<div class="stargate-forwarding-note">' .. ui_text("Applies or removes only Stargate-owned transparent proxy forwarding rules. Backend is selected automatically: nftables first, iptables fallback.", "只应用或清理 Stargate 自己的透明代理转发规则。后端自动选择：优先 nftables，缺失时回退 iptables。") .. '</div>',
     '</div>',
     '<div class="stargate-forwarding-actions">',
-    '<button type="button" class="cbi-button cbi-button-apply" data-field="stargate_advanced_action" data-stargate-action="apply-forwarding">' .. ui_text("Apply transparent forwarding", "应用透明代理转发") .. '</button>',
-    '<button type="button" class="cbi-button" data-field="stargate_advanced_action" data-stargate-action="clean-forwarding" data-confirm="' .. ui_text("Remove forwarding? Managed traffic will no longer use the proxy.", "清理转发后，受管流量将不再经过代理，继续？") .. '">' .. ui_text("Clean Stargate forwarding", "清理 Stargate 转发") .. '</button>',
+    '<button type="button" class="cbi-button cbi-button-apply" data-field="stargate_advanced_action" data-stargate-action="apply-forwarding" data-working="' .. util.pcdata(ui_text("Applying…", "应用中…")) .. '">' .. ui_text("Apply transparent forwarding", "应用透明代理转发") .. '</button>',
+    '<button type="button" class="cbi-button" data-field="stargate_advanced_action" data-stargate-action="clean-forwarding" data-working="' .. util.pcdata(ui_text("Cleaning…", "清理中…")) .. '" data-confirm="' .. ui_text("Remove forwarding? Managed traffic will no longer use the proxy.", "清理转发后，受管流量将不再经过代理，继续？") .. '">' .. ui_text("Clean Stargate forwarding", "清理 Stargate 转发") .. '</button>',
     '</div>',
     '</div>'
   }, "\n")

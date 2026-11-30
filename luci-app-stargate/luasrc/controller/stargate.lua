@@ -43,6 +43,18 @@ function index()
   local rules = entry({"admin", "services", "stargate", "rules_test"}, call("rules_test"))
   rules.leaf = true
   rules.acl_depends = { "luci-app-stargate" }
+
+  local rstatus = entry({"admin", "services", "stargate", "rules_status"}, call("rules_status"))
+  rstatus.leaf = true
+  rstatus.acl_depends = { "luci-app-stargate" }
+
+  local ndetail = entry({"admin", "services", "stargate", "node_detail"}, call("node_detail"))
+  ndetail.leaf = true
+  ndetail.acl_depends = { "luci-app-stargate" }
+
+  local pprobe = entry({"admin", "services", "stargate", "port_probe"}, call("port_probe"))
+  pprobe.leaf = true
+  pprobe.acl_depends = { "luci-app-stargate" }
 end
 
 local shellquote = common.shellquote
@@ -217,6 +229,76 @@ function rules_test()
   write_json({
     ok = (rc == 0),
     output = util.trim(output)
+  })
+end
+
+function rules_status()
+  local sys = require "luci.sys"
+  local util = require "luci.util"
+
+  local output = sys.exec("/usr/share/stargate/stargate.sh rules-status 2>&1; printf '\\n__rc=%s' $?")
+  local rc = tonumber(output:match("__rc=(%d+)%s*$")) or 1
+  output = output:gsub("\n?__rc=%d+%s*$", "")
+
+  write_json({
+    ok = (rc == 0),
+    output = util.trim(output)
+  })
+end
+
+function node_detail()
+  local http = require "luci.http"
+  local sys = require "luci.sys"
+  local jsonc = require "luci.jsonc"
+
+  local id = trim(http.formvalue("id") or "")
+  if not id:match("^[A-Za-z0-9_%-]+$") then
+    write_json({ ok = false, error = "invalid node id" }, 400, "Bad Request")
+    return
+  end
+
+  local raw = sys.exec("/usr/share/stargate/stargate.sh node-detail " .. shellquote(id) .. " 2>&1; printf '\\n__rc=%s' $?")
+  local rc = tonumber(raw:match("__rc=(%d+)%s*$")) or 1
+  local output = trim(raw:gsub("\n?__rc=%d+%s*$", ""))
+
+  if rc ~= 0 then
+    write_json({ ok = false, error = output ~= "" and output or "failed to load node detail" })
+    return
+  end
+
+  local parsed = jsonc.parse(output)
+  if type(parsed) ~= "table" then
+    write_json({ ok = false, error = "invalid node detail response" })
+    return
+  end
+
+  write_json({ ok = true, node = parsed })
+end
+
+function port_probe()
+  local http = require "luci.http"
+  local sys = require "luci.sys"
+
+  local proto = trim(http.formvalue("proto") or "")
+  local port = trim(http.formvalue("port") or "")
+  if proto ~= "http" and proto ~= "socks" then
+    write_json({ ok = false, output = "invalid protocol" }, 400, "Bad Request")
+    return
+  end
+  local port_num = tonumber(port)
+  if not port:match("^[1-9][0-9]*$") or not port_num or port_num < 1 or port_num > 65535 then
+    write_json({ ok = false, output = "invalid port" }, 400, "Bad Request")
+    return
+  end
+
+  local cmd = "/usr/share/stargate/stargate.sh probe-port " .. shellquote(proto) .. " " .. shellquote(port) .. " 2>&1; printf '\\n__rc=%s' $?"
+  local raw = sys.exec(cmd)
+  local rc = tonumber(raw:match("__rc=(%d+)%s*$")) or 1
+  local output = trim(raw:gsub("\n?__rc=%d+%s*$", ""))
+
+  write_json({
+    ok = (rc == 0),
+    output = output
   })
 end
 

@@ -1,17 +1,29 @@
-<script src="<%=resource%>/stargate-cbi.js" defer></script>
+<script src="<%=resource%>/stargate-cbi.js?v=2" defer></script>
 <style>
-.cbi-page-actions{position:sticky;bottom:0;z-index:10;background:var(--sg-surface,transparent);padding:12px!important;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.cbi-page-actions{position:sticky;bottom:0;z-index:10;background:var(--sg-surface,transparent);padding:12px!important;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;box-sizing:border-box;max-width:100%}
 .stargate-card{height:auto!important;min-height:100px!important}
 .stargate-card-note,.stargate-node-row>div,.stargate-forwarding-status{min-width:0;overflow-wrap:anywhere}
-.stargate-node-modal{left:0!important;z-index:2147483000!important;background:rgba(0,0,0,.35)!important}
-.stargate-node-dialog{width:min(720px,calc(100vw - 32px))!important;background:var(--background-color,#fff)!important;color:inherit!important;overscroll-behavior:contain;border:1px solid rgba(127,127,127,.45)!important;border-radius:8px!important;box-shadow:0 18px 48px rgba(0,0,0,.45)!important}
+.stargate-table-wrap{overflow-x:auto;max-width:100%;box-sizing:border-box;-webkit-overflow-scrolling:touch}
+.stargate-node-modal{left:0!important;z-index:2147483000!important;background:rgba(0,0,0,.45)!important}
+.stargate-node-dialog{width:min(740px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;box-sizing:border-box!important;background:var(--background-color,#fff)!important;color:inherit!important;overscroll-behavior:contain;border:1px solid rgba(127,127,127,.45)!important;border-radius:8px!important;box-shadow:0 18px 48px rgba(0,0,0,.45)!important}
 .stargate-node-dialog-head{background:rgba(127,127,127,.10)!important;color:inherit!important;border-bottom:1px solid rgba(127,127,127,.28)!important}
-.stargate-node-dialog input,.stargate-node-dialog select,.stargate-node-dialog textarea{background:inherit!important;color:inherit!important;border:1px solid rgba(127,127,127,.45)!important}
+.stargate-node-dialog input,.stargate-node-dialog select,.stargate-node-dialog textarea{background:inherit!important;color:inherit!important;border:1px solid rgba(127,127,127,.45)!important;box-sizing:border-box;max-width:100%}
 .stargate-node-field input[type=checkbox]{width:auto}
 .stargate-inline-form,.stargate-maint-control{min-width:0;flex-wrap:wrap}
 .stargate-inline-form input[type=file],.stargate-maint-control input[type=file]{width:100%;max-width:100%!important;min-width:0;box-sizing:border-box}
-.stargate-feedback{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px}
-.stargate-feedback:empty{display:none}
-@media(max-width:720px){.stargate-node-row{grid-template-columns:24px minmax(0,1fr)!important}.stargate-node-row>div:nth-child(n+3){grid-column:2}.stargate-node-grid{grid-template-columns:minmax(0,1fr)!important}}
+.sg-feedback,.stargate-feedback{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 14px;border-radius:6px;margin:8px 0 12px;font-size:13px;line-height:1.5;border:1px solid rgba(127,127,127,.28);background:rgba(127,127,127,.08);box-sizing:border-box;max-width:100%}
+.sg-feedback-ok,.stargate-feedback.sg-feedback-ok{border-color:rgba(46,160,67,.42);background:rgba(46,160,67,.14);color:#2da44e}
+.sg-feedback-err,.stargate-feedback.sg-feedback-err{border-color:rgba(218,54,51,.45);background:rgba(218,54,51,.14);color:#f85149}
+@media(prefers-color-scheme:dark){.sg-feedback-ok,.stargate-feedback.sg-feedback-ok{color:#7ee787}.sg-feedback-err,.stargate-feedback.sg-feedback-err{color:#ff7b72}}
+.sg-feedback:empty,.stargate-feedback:empty{display:none}
+button[aria-busy=true],input[aria-busy=true]{opacity:.72;cursor:wait}
+@media(max-width:720px){
+  #cbi-stargate,#cbi-stargate .cbi-section,#cbi-stargate .cbi-section-node,#cbi-stargate .cbi-value,#cbi-stargate .cbi-value-field{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
+  #cbi-stargate input:not([type=checkbox]):not([type=radio]),#cbi-stargate select,#cbi-stargate textarea,#cbi-stargate .cbi-button,#cbi-stargate button{box-sizing:border-box;max-width:100%;min-width:0}
+  #cbi-stargate input:not([type=checkbox]):not([type=radio]),#cbi-stargate select,#cbi-stargate .cbi-button,#cbi-stargate button{min-height:36px}
+  .stargate-node-row{grid-template-columns:24px minmax(0,1fr)!important}
+  .stargate-node-row>div:nth-child(n+3){grid-column:2}
+  .stargate-node-grid{grid-template-columns:minmax(0,1fr)!important}
+}
 </style>
-<div id="stargate-feedback" class="stargate-feedback" role="status" aria-live="polite"></div>
+<div id="stargate-feedback" class="stargate-feedback sg-feedback" role="status" aria-live="polite"></div>

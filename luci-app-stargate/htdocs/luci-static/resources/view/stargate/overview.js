@@ -21,8 +21,60 @@ return view.extend({
     var dashboard = section.option(form.DummyValue, '_dashboard', '');
     dashboard.rawhtml = true;
     dashboard.cfgvalue = function() {
+      function protocolBadge(typeName, transport) {
+        var t = String(typeName || '').toLowerCase();
+        if (!t || t === 'anytls') return 'AnyTLS';
+        if (t === 'vless') {
+          var parts = ['VLESS'];
+          var tr = String(transport || '').toLowerCase();
+          var map = { xhttp: 'XHTTP', ws: 'WS', grpc: 'gRPC', http: 'HTTP', httpupgrade: 'HTTPUpgrade' };
+          if (map[tr]) parts.push(map[tr]);
+          return parts.join('·');
+        }
+        return String(typeName);
+      }
+      var xrayRow = '';
+      if (status.xray_required) {
+        var xSvc = String(status.xray_service || '').toLowerCase();
+        var xDot = xSvc === 'running' ? ' sg-dot-on' : (xSvc === 'missing' || xSvc === 'not_installed' ? ' sg-dot-err' : '');
+        var xText = xSvc === 'running' ? _('Running') : (xSvc === 'missing' || xSvc === 'not_installed' ? _('Not installed') : _('Stopped'));
+        xrayRow = E('div', { class: 'sg-xray-row' }, [
+          E('span', { class: 'sg-xray-label' }, _('Xray helper core')),
+          E('span', { class: 'sg-xray-state' }, [
+            E('span', { class: 'sg-dot' + xDot }),
+            xText
+          ])
+        ]);
+      }
+      var auxSection = '';
+      if (status.aux_nodes && status.aux_nodes.length > 0) {
+        var chips = [];
+        status.aux_nodes.forEach(function(aux) {
+          var portText = '';
+          if (aux.socks_port && aux.http_port) portText = aux.socks_port + '/' + aux.http_port;
+          else if (aux.socks_port) portText = 'SOCKS ' + aux.socks_port;
+          else if (aux.http_port) portText = 'HTTP ' + aux.http_port;
+          if (!portText) return;
+          var displayName = aux.port_label || aux.label || '';
+          var protoText = protocolBadge(aux.type, aux.transport);
+          var parts = [E('span', { class: 'sg-aux-ports' }, portText)];
+          if (displayName) {
+            parts.push(E('span', { class: 'sg-aux-sep' }, '·'));
+            parts.push(E('span', { class: 'sg-aux-name' }, displayName));
+          }
+          parts.push(E('span', { class: 'sg-aux-sep' }, '·'));
+          parts.push(E('span', { class: 'sg-aux-proto' }, protoText));
+          chips.push(E('span', { class: 'sg-aux-chip' }, parts));
+        });
+        if (chips.length > 0) {
+          auxSection = E('div', { class: 'sg-aux-section' }, [
+            E('div', { class: 'sg-aux-title' }, _('Dedicated proxy ports')),
+            E('div', { class: 'sg-aux-chips' }, chips)
+          ]);
+        }
+      }
       return E('div', {}, [
-        E('link', { rel: 'stylesheet', href: L.resource('stargate-overview.css') + '?v=2' }),
+        E('link', { rel: 'stylesheet', href: L.resource('stargate-overview.css') + '?v=3' }),
         E('div', { class: 'sg-overview' }, [
           E('div', { class: 'sg-summary' }, [
             E('span', { class: 'sg-runtime' }, [
@@ -32,17 +84,8 @@ return view.extend({
             E('span', { class: 'sg-version' }, (status.singbox || 'sing-box').replace(' version ', ' '))
           ]),
           status.node_ready ? '' : E('a', { class: 'sg-empty', href: L.url('admin/services/stargate/node') }, _('Add and select a node')),
-          (status.aux_nodes && status.aux_nodes.length > 0) ? E('div', { style: 'margin:10px 0;font-size:13px;' }, [
-            E('div', { style: 'font-weight:600;margin-bottom:4px;' }, _('Dedicated proxy ports:')),
-            E('ul', { style: 'margin:0;padding-left:18px;list-style:disc;' }, status.aux_nodes.map(function(aux) {
-              var ports = [];
-              if (aux.socks_port) ports.push('SOCKS ' + aux.listen + ':' + aux.socks_port);
-              if (aux.http_port) ports.push('HTTP ' + aux.listen + ':' + aux.http_port);
-              var suffix = aux.outbound === 'anytls-out' ? ' - ' + _('same as active node') : '';
-              var displayName = aux.port_label ? (aux.port_label + ' (' + aux.label + ')') : aux.label;
-              return E('li', {}, displayName + ' (' + ports.join(', ') + ')' + suffix);
-            }))
-          ]) : '',
+          xrayRow,
+          auxSection,
           E('div', { class: 'sg-probes', 'aria-label': _('Proxy connectivity') }, ['baidu', 'google', 'github'].map(function(target) {
             var label = E('span', { class: 'sg-probe-result', 'aria-live': 'polite' }, _('Check'));
             return E('button', {
