@@ -4,8 +4,78 @@
 'require fs';
 'require ui';
 
+function getCsrfToken() {
+  if (typeof L !== 'undefined' && L.env && L.env.token)
+    return L.env.token;
+  var input = document.querySelector('input[name="token"]');
+  return input ? input.value : '';
+}
+
+function runMaintenanceAction(cmd, confirmMsg, successFallback) {
+  if (confirmMsg && !window.confirm(confirmMsg))
+    return;
+  return fs.exec('/usr/share/stargate/stargate.sh', [ cmd ])
+    .then(function(res) {
+      if (!res || res.code !== 0) {
+        var errText = (res && (res.stderr || res.stdout)) || _('Action failed');
+        ui.addNotification(null, E('pre', {}, errText), 'danger');
+        return;
+      }
+      ui.addNotification(null, E('pre', {}, res.stdout || successFallback));
+      window.setTimeout(function() { window.location.reload(); }, 800);
+    })
+    .catch(function(err) {
+      ui.addNotification(null, E('pre', {}, (err && err.message) || _('Action failed')), 'danger');
+    });
+}
+
+function uploadMaintenanceFile(url, fileInput, fileField, actionName, confirmMsg, button) {
+  var file = fileInput && fileInput.files && fileInput.files[0];
+  if (!file) {
+    ui.addNotification(null, E('p', {}, _('Please select a file first.')), 'warning');
+    return;
+  }
+  if (confirmMsg && !window.confirm(confirmMsg))
+    return;
+
+  var token = getCsrfToken();
+  var data = new FormData();
+  data.append('token', token);
+  data.append(actionName, '1');
+  data.append(fileField, file);
+
+  if (button) button.disabled = true;
+  var headers = {};
+  if (token) headers['X-CSRF-Token'] = token;
+
+  return fetch(url, { method: 'POST', headers: headers, body: data })
+    .then(function(response) {
+      return response.json().catch(function() { return null; }).then(function(result) {
+        if (!response.ok)
+          throw new Error((result && result.output) || ('HTTP ' + response.status));
+        if (!result || !result.ok)
+          throw new Error((result && result.output) || _('Action failed'));
+        ui.addNotification(null, E('pre', {}, result.output || _('Operation completed.')));
+        window.setTimeout(function() { window.location.reload(); }, 800);
+      });
+    })
+    .catch(function(err) {
+      ui.addNotification(null, E('pre', {}, (err && err.message) || _('Action failed')), 'danger');
+    })
+    .finally(function() {
+      if (button) button.disabled = false;
+    });
+}
+
 return view.extend({
-  render: function() {
+  load: function() {
+    return fs.exec_direct('/usr/share/stargate/stargate.sh', [ 'status' ])
+      .then(function(out) { return JSON.parse(out || '{}'); })
+      .catch(function() { return {}; });
+  },
+
+  render: function(status) {
+    status = status || {};
     var m = new form.Map('stargate', _('Maintenance'));
     m.description = _('Maintain sing-box paths, future component upgrades, and Stargate backup restore.');
 
@@ -48,22 +118,34 @@ return view.extend({
     var currentVersion = s.option(form.DummyValue, '_current_version', _('Current version'));
     currentVersion.rawhtml = true;
     currentVersion.cfgvalue = function() {
-      return E('span', { 'class': 'stargate-maint-version' }, _('Use the Lua CBI page on this router to show live version.'));
+      return E('span', { 'class': 'stargate-maint-version' }, status.singbox || _('not detected'));
     };
 
     var upgradeActions = s.option(form.DummyValue, '_upgrade_actions', _('Component upgrades'));
     upgradeActions.rawhtml = true;
     upgradeActions.cfgvalue = function() {
-      return E('form', { 'class': 'stargate-inline-form', 'method': 'post', 'action': L.url('admin/services/stargate/singbox_upgrade'), 'enctype': 'multipart/form-data' }, [
-        E('input', { 'type': 'file', 'name': 'binary' }),
-        E('input', { 'type': 'hidden', 'name': 'upgrade', 'value': '1' }),
-        E('input', { 'class': 'cbi-button cbi-button-action', 'type': 'submit', 'value': _('Upload upgrade') }),
+      var binaryInput = E('input', { 'type': 'file', 'aria-label': _('sing-box binary') });
+      return E('div', { 'class': 'stargate-inline-form' }, [
+        binaryInput,
         E('button', {
+          'type': 'button',
+          'class': 'btn cbi-button cbi-button-action',
+          'click': ui.createHandlerFn(this, function(ev) {
+            return uploadMaintenanceFile(
+              L.url('admin/services/stargate/singbox_upgrade'),
+              binaryInput,
+              'binary',
+              'upgrade',
+              _('Replace sing-box with this file?'),
+              ev.currentTarget
+            );
+          })
+        }, _('Upload upgrade')),
+        E('button', {
+          'type': 'button',
           'class': 'btn cbi-button',
           'click': ui.createHandlerFn(this, function() {
-            return fs.exec('/usr/share/stargate/stargate.sh', [ 'singbox-rollback' ])
-              .then(function(res) { ui.addNotification(null, E('p', {}, res.stdout || _('Rollback'))); })
-              .catch(function(err) { ui.addNotification(null, E('p', {}, err.message), 'danger'); });
+            return runMaintenanceAction('singbox-rollback', _('Rollback sing-box?'), _('Rollback'));
           })
         }, _('Rollback'))
       ]);
@@ -75,6 +157,7 @@ return view.extend({
     var actions = backup.option(form.DummyValue, '_actions', '');
     actions.rawhtml = true;
     actions.cfgvalue = function() {
+      var archiveInput = E('input', { 'type': 'file', 'accept': '.tar.gz,.tgz,application/gzip', 'aria-label': _('Restore backup file') });
       return E('div', { 'class': 'stargate-maint-panel' }, [
         E('style', {}, [
           '#cbi-stargate-safety-_actions{display:block!important;margin:0!important;padding:0!important;border:0!important;width:100%!important;line-height:normal!important}',
@@ -85,35 +168,43 @@ return view.extend({
           E('div', { 'class': 'stargate-maint-label' }, _('Create backup file')),
           E('div', { 'class': 'stargate-maint-control' }, E('a', { 'class': 'cbi-button cbi-button-apply', 'href': L.url('admin/services/stargate/backup_download') }, _('Download backup')))
         ]),
-        E('form', { 'class': 'stargate-maint-row', 'method': 'post', 'action': L.url('admin/services/stargate/backup_restore'), 'enctype': 'multipart/form-data' }, [
+        E('div', { 'class': 'stargate-maint-row' }, [
           E('div', { 'class': 'stargate-maint-label' }, _('Restore backup file')),
           E('div', { 'class': 'stargate-maint-control' }, [
-            E('input', { 'type': 'file', 'name': 'archive', 'accept': '.tar.gz,.tgz,application/gzip' }),
-            E('input', { 'type': 'hidden', 'name': 'restore', 'value': '1' }),
-            E('input', { 'class': 'cbi-button cbi-button-action', 'type': 'submit', 'value': _('Restore backup') })
+            archiveInput,
+            E('button', {
+              'type': 'button',
+              'class': 'btn cbi-button cbi-button-action',
+              'click': ui.createHandlerFn(this, function(ev) {
+                return uploadMaintenanceFile(
+                  L.url('admin/services/stargate/backup_restore'),
+                  archiveInput,
+                  'archive',
+                  'restore',
+                  _('Replace current configuration with this backup?'),
+                  ev.currentTarget
+                );
+              })
+            }, _('Restore backup'))
           ])
         ]),
         E('div', { 'class': 'stargate-maint-row' }, [
           E('div', { 'class': 'stargate-maint-label' }, _('Restore default config')),
           E('div', { 'class': 'stargate-maint-control' }, E('button', {
+            'type': 'button',
             'class': 'btn cbi-button cbi-button-negative',
             'click': ui.createHandlerFn(this, function() {
-              if (!confirm(_('Reset Stargate config to defaults and stop the service?')))
-                return;
-              return fs.exec('/usr/share/stargate/stargate.sh', [ 'reset-defaults' ])
-                .then(function(res) { ui.addNotification(null, E('p', {}, res.stdout || _('Reset'))); })
-                .catch(function(err) { ui.addNotification(null, E('p', {}, err.message), 'danger'); });
+              return runMaintenanceAction('reset-defaults', _('Reset Stargate config to defaults and stop the service?'), _('Reset'));
             })
           }, _('Reset')))
         ]),
         E('div', { 'class': 'stargate-maint-row' }, [
           E('div', { 'class': 'stargate-maint-label' }, _('Rollback generated config')),
           E('div', { 'class': 'stargate-maint-control' }, E('button', {
+            'type': 'button',
             'class': 'btn cbi-button',
             'click': ui.createHandlerFn(this, function() {
-              return fs.exec('/usr/share/stargate/stargate.sh', [ 'rollback' ])
-                .then(function(res) { ui.addNotification(null, E('p', {}, res.stdout || _('Rollback'))); })
-                .catch(function(err) { ui.addNotification(null, E('p', {}, err.message), 'danger'); });
+              return runMaintenanceAction('rollback', _('Rollback generated configuration?'), _('Rollback'));
             })
           }, _('Rollback')))
         ])

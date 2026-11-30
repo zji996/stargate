@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: luci-app-stargate\n"
 "POT-Creation-Date: 2026-05-10 00:00+0000\n"
-"PO-Revision-Date: 2026-05-10 00:00+0000\n"
+"PO-Revision-Date: 2026-12-01 00:00+0000\n"
 "Last-Translator: Stargate Contributors\n"
 "Language-Team: Chinese Simplified\n"
 "Language: zh_CN\n"
@@ -25,329 +25,23 @@ msgstr "DNS"
 msgid "Rules"
 msgstr "规则"
 
-msgid "Advanced"
-msgstr "高级"
-
 msgid "Logs"
 msgstr "日志"
 
-msgid "Component Settings"
-msgstr "组件设置"
+msgid "Advanced"
+msgstr "高级"
+
+msgid "Deduplication"
+msgstr "去重编解码"
+
+msgid "Remote access"
+msgstr "远程访问"
 
 msgid "Maintenance"
 msgstr "维护"
 
-msgid "Runtime status, startup mode, and local outlet checks."
-msgstr "运行状态、启动方式和本机出口检测。"
-
-msgid "Runtime status, proxy mode, and local outlet checks."
-msgstr "运行状态、代理模式和本机出口检测。"
-
-msgid "No active node is configured. Add a node on the Node page and choose Use this node before enabling or starting Stargate."
-msgstr "还没有配置当前节点。请先到节点页添加节点，并点击“使用此节点”，之后才能启用或启动 Stargate。"
-
-msgid "Operation result"
-msgstr "操作结果"
-
-msgid "Manage sing-box component paths and explicit config lifecycle actions."
-msgstr "管理 sing-box 组件路径和显式配置生命周期操作。"
-
-msgid "Manage sing-box paths, future component upgrades, and Stargate backup restore."
-msgstr "管理 sing-box 路径、后续组件升级和 Stargate 备份还原。"
-
-msgid "Maintain sing-box paths, future component upgrades, and Stargate backup restore."
-msgstr "维护 sing-box 路径、后续组件升级和 Stargate 备份还原。"
-
-msgid "Dedicated port"
-msgstr "独立端口"
-
-msgid "Dedicated proxy ports"
-msgstr "独立代理端口"
-
-msgid "Give a node its own LAN SOCKS/HTTP port. Domestic and private destinations still go direct; proxied traffic from that port uses this node. Listening on 0.0.0.0 exposes the port on every interface, so keep WAN input closed in the firewall."
-msgstr "为节点分配专属的局域网 SOCKS/HTTP 端口。国内和私网目标仍然直连；该端口需要代理的流量走这个节点。监听 0.0.0.0 会在所有接口暴露端口，请保持防火墙 WAN 入站关闭。"
-
-msgid "Listen address"
-msgstr "监听地址"
-
-msgid "same as active node"
-msgstr "与当前节点相同"
-
-msgid "0.0.0.0 listens on every interface; keep WAN input closed in the firewall."
-msgstr "0.0.0.0 会监听所有接口，请保持防火墙 WAN 入站关闭。"
-
-msgid "Dedicated inbound port"
-msgstr "开启独立端口"
-
-msgid "Dedicated SOCKS port"
-msgstr "独立 SOCKS 端口"
-
-msgid "Dedicated HTTP port"
-msgstr "独立 HTTP 端口"
-
-msgid "Dedicated proxy ports:"
-msgstr "独立代理端口："
-
-msgid "Runtime maintenance"
-msgstr "运行维护"
-
-msgid "sing-box settings"
-msgstr "sing-box 设置"
-
-msgid "Log level"
-msgstr "日志级别"
-
-msgid "Generated config"
-msgstr "生成配置"
-
 msgid "sing-box binary"
 msgstr "sing-box 可执行文件"
-
-msgid "Path to the sing-box executable used by Stargate."
-msgstr "Stargate 使用的 sing-box 可执行文件路径。"
-
-msgid "Component upgrades"
-msgstr "组件升级"
-
-msgid "Current version"
-msgstr "当前版本"
-
-msgid "Upload upgrade"
-msgstr "上传升级"
-
-msgid "Use the Lua CBI page on this router to show live version."
-msgstr "此路由器使用 Lua CBI 页面显示实时版本。"
-
-msgid "Reserved for future sing-box and Stargate component upgrade controls. Current releases keep upgrades manual to avoid changing router packages unexpectedly."
-msgstr "预留给后续 sing-box 和 Stargate 组件升级控制。当前版本保持手动升级，避免意外改动路由器软件包。"
-
-msgid "Status"
-msgstr "状态"
-
-msgid "sing-box: "
-msgstr "sing-box："
-
-msgid "service: "
-msgstr "服务："
-
-msgid "config: "
-msgstr "配置："
-
-msgid "not detected"
-msgstr "未检测到"
-
-msgid "unknown"
-msgstr "未知"
-
-msgid "not ready"
-msgstr "未就绪"
-
-msgid "active node required"
-msgstr "需要当前节点"
-
-msgid "Actions"
-msgstr "操作"
-
-msgid "Maintenance actions"
-msgstr "维护操作"
-
-msgid "Backup restore"
-msgstr "备份还原"
-
-msgid "Generate"
-msgstr "生成"
-
-msgid "Generated"
-msgstr "已生成"
-
-msgid "Check"
-msgstr "检查"
-
-msgid "Check passed"
-msgstr "检查通过"
-
-msgid "Apply"
-msgstr "应用"
-
-msgid "Applied"
-msgstr "已应用"
-
-msgid "Restart"
-msgstr "重启"
-
-msgid "Restarted"
-msgstr "已重启"
-
-msgid "Rollback"
-msgstr "回滚"
-
-msgid "Rollback config"
-msgstr "回滚配置"
-
-msgid "Build the next sing-box config from UCI. It only writes the staging file and does not start the service."
-msgstr "从 UCI 生成下一份 sing-box 配置，只写入待校验文件，不启动服务。"
-
-msgid "Run sing-box check against the staging config before it becomes active."
-msgstr "对待校验配置运行 sing-box check，确认通过后再作为正式配置使用。"
-
-msgid "Validate and replace the active config. It does not enable transparent proxy or change firewall rules."
-msgstr "校验并替换当前正式配置，不启用透明代理，也不改防火墙规则。"
-
-msgid "Restart only the Stargate sing-box service with the current active config."
-msgstr "仅使用当前正式配置重启 Stargate 的 sing-box 服务。"
-
-msgid "Restore the last backup config created before Apply. If Stargate is running, it restarts with the restored config."
-msgstr "恢复上一次应用前备份的配置。如果 Stargate 正在运行，会用恢复后的配置重启。"
-
-msgid "Back up or restore Stargate client, rules, and generated sing-box configuration."
-msgstr "备份或还原 Stargate 客户端、规则和已生成的 sing-box 配置。"
-
-msgid "Note: restoring config across very different versions may cause compatibility issues."
-msgstr "注意：不同版本间的配置恢复可能会导致兼容性问题。"
-
-msgid "Create backup file"
-msgstr "创建备份文件"
-
-msgid "Download backup"
-msgstr "下载备份"
-
-msgid "Exports Stargate UCI config, generated config, backup config, env, and local rule files."
-msgstr "导出 Stargate UCI 配置、已生成配置、回滚备份、env 和本地规则文件。"
-
-msgid "Restore backup file"
-msgstr "恢复备份文件"
-
-msgid "Restore backup"
-msgstr "恢复备份"
-
-msgid "Restore a backup created by Stargate. The current UCI config is kept as /etc/config/stargate.restore_from."
-msgstr "恢复 Stargate 创建的备份。当前 UCI 配置会保留为 /etc/config/stargate.restore_from。"
-
-msgid "Restore default config"
-msgstr "恢复默认配置"
-
-msgid "Reset"
-msgstr "执行重置"
-
-msgid "Reset Stargate config to defaults and stop the service?"
-msgstr "将 Stargate 配置恢复默认并停止服务？"
-
-msgid "Reset only Stargate's own UCI config. It does not touch PassWall2, OpenClash, DHCP, dnsmasq, or firewall rules."
-msgstr "只重置 Stargate 自己的 UCI 配置，不触碰 PassWall2、OpenClash、DHCP、dnsmasq 或防火墙规则。"
-
-msgid "Rollback generated config"
-msgstr "回滚生成配置"
-
-msgid "Restore the last generated config backup created before Apply. If Stargate is running, it restarts with the restored config."
-msgstr "恢复上一次应用前备份的生成配置。如果 Stargate 正在运行，会用恢复后的配置重启。"
-
-msgid "Choose a backup file first."
-msgstr "请先选择备份文件。"
-
-msgid "Blocked until an active node is configured on the Node page."
-msgstr "需要先在节点页配置当前节点后才能执行。"
-
-msgid "Primary node"
-msgstr "主节点"
-
-msgid "Active node"
-msgstr "当前使用节点"
-
-msgid "Manage a small AnyTLS node list. Use a node to copy it into the active sing-box config."
-msgstr "管理轻量 AnyTLS 节点列表。使用节点会复制到当前 sing-box 配置。"
-
-msgid "Type"
-msgstr "类型"
-
-msgid "Label"
-msgstr "标签"
-
-msgid "Server"
-msgstr "服务器"
-
-msgid "Port"
-msgstr "端口"
-
-msgid "Password"
-msgstr "密码"
-
-msgid "SNI"
-msgstr "SNI"
-
-msgid "Allow insecure TLS"
-msgstr "允许不安全 TLS"
-
-msgid "Add node"
-msgstr "添加节点"
-
-msgid "Edit node"
-msgstr "编辑节点"
-
-msgid "Edit"
-msgstr "编辑"
-
-msgid "Add"
-msgstr "添加"
-
-msgid "Save"
-msgstr "保存"
-
-msgid "Cancel"
-msgstr "取消"
-
-msgid "Unset"
-msgstr "未设置"
-
-msgid "Add node by link"
-msgstr "通过链接添加节点"
-
-msgid "Add by link"
-msgstr "通过链接添加"
-
-msgid "AnyTLS link"
-msgstr "AnyTLS 链接"
-
-msgid "Use this node"
-msgstr "使用此节点"
-
-msgid "Keep unchanged if empty"
-msgstr "留空则不修改"
-
-msgid "Node list"
-msgstr "节点列表"
-
-msgid "Active"
-msgstr "当前"
-
-msgid "Insecure"
-msgstr "不验证"
-
-msgid "TLS verify"
-msgstr "验证 TLS"
-
-msgid "Use"
-msgstr "使用"
-
-msgid "Delete"
-msgstr "删除"
-
-msgid "No nodes yet"
-msgstr "还没有节点"
-
-msgid "Local inbound"
-msgstr "本机入站"
-
-msgid "SOCKS listen"
-msgstr "SOCKS 监听地址"
-
-msgid "SOCKS port"
-msgstr "SOCKS 端口"
-
-msgid "HTTP listen"
-msgstr "HTTP 监听地址"
-
-msgid "HTTP port"
-msgstr "HTTP 端口"
 
 msgid "DNS policy"
 msgstr "DNS 策略"
@@ -358,14 +52,14 @@ msgstr "模式"
 msgid "TCP direct + DoH remote"
 msgstr "直连 TCP + 远端 DoH"
 
-msgid "Recommended: direct domains use domestic TCP DNS; domains matched by proxy rules use remote DoH through the selected node. Stargate only writes sing-box internal DNS and does not take over dnsmasq."
-msgstr "推荐：直连域名使用国内 TCP DNS；命中代理规则的域名通过当前节点使用远端 DoH。Stargate 只写 sing-box 内部 DNS，不接管 dnsmasq。"
-
 msgid "Recommended: direct domains use domestic TCP DNS; domains matched by proxy rules use remote DoH through the selected node."
 msgstr "推荐：直连域名使用国内 TCP DNS；命中代理规则的域名通过当前节点使用远端 DoH。"
 
 msgid "Strategy"
 msgstr "策略"
+
+msgid "Direct DNS server"
+msgstr "直连 DNS 服务器"
 
 msgid "AliDNS TCP (recommended)"
 msgstr "阿里 DNS TCP（推荐）"
@@ -391,20 +85,20 @@ msgstr "自定义直连 DNS 服务器"
 msgid "Custom direct DoH path"
 msgstr "自定义直连 DoH 路径"
 
-msgid "Quad9 DoH (recommended)"
-msgstr "Quad9 DoH（推荐）"
+msgid "Remote DNS server"
+msgstr "远端 DNS 服务器"
+
+msgid "Google DoH (recommended)"
+msgstr "Google DoH（推荐）"
+
+msgid "Quad9 DoH"
+msgstr "Quad9 DoH"
 
 msgid "Cloudflare DoH"
 msgstr "Cloudflare DoH"
 
 msgid "Cloudflare Security DoH"
 msgstr "Cloudflare 安全 DoH"
-
-msgid "Google DoH"
-msgstr "Google DoH"
-
-msgid "Quad9 DoH"
-msgstr "Quad9 DoH"
 
 msgid "Used for domains matched by proxy rules. Presets avoid protocol and path mismatches that often make DNS fail silently."
 msgstr "用于命中代理规则的域名。预设会避免协议和路径不匹配导致 DNS 静默失效。"
@@ -415,56 +109,41 @@ msgstr "自定义远端 DNS 传输"
 msgid "Custom remote DNS server"
 msgstr "自定义远端 DNS 服务器"
 
-msgid "Direct DNS transport"
-msgstr "直连 DNS 传输"
-
-msgid "Direct DNS server"
-msgstr "直连 DNS 服务器"
-
-msgid "Remote DNS transport"
-msgstr "远端 DNS 传输"
-
-msgid "Remote DNS server"
-msgstr "远端 DNS 服务器"
-
 msgid "DoH path"
 msgstr "DoH 路径"
 
 msgid "Final resolver"
 msgstr "最终解析器"
 
-msgid "Recommended: Direct. Proxy rule matches still use Remote automatically; Direct only controls the fallback resolver."
-msgstr "推荐：直连。代理规则命中仍会自动使用远端；直连只控制兜底解析器。"
-
-msgid "Remote"
-msgstr "远端"
-
-msgid "Direct"
-msgstr "直连"
-
-msgid "System local"
-msgstr "系统本地"
-
-msgid "DNS hijack"
-msgstr "DNS 劫持"
+msgid "Follows rule mode: Direct for blacklist/direct, Remote for whitelist/global proxy."
+msgstr "跟随分流模式：黑名单／仅直连使用直连 DNS，白名单／全局代理使用远端 DNS。"
 
 msgid "DNS redirect"
 msgstr "DNS 重定向"
 
-msgid "Follows rule mode: Direct for blacklist/direct, Remote for whitelist/global proxy."
-msgstr "跟随分流模式：黑名单／仅直连使用直连 DNS，白名单／全局代理使用远端 DNS。"
-
 msgid "Redirect IPv4 and IPv6 DNS for managed devices. Local domains use dnsmasq; other queries follow rule priority."
 msgstr "接管受管设备的 IPv4 和 IPv6 DNS。内网域名交给 dnsmasq，其余查询按分流优先级解析。"
-
-msgid "Force managed devices to use Stargate DNS when transparent proxy firewall rules are applied."
-msgstr "应用透明代理防火墙规则时，强制受管设备使用 Stargate DNS。"
 
 msgid "DNS redirect port"
 msgstr "DNS 重定向端口"
 
-msgid "Use Loyalsoldier as the base rule source. Pick a blacklist or whitelist routing mode, then add only the few domains you want to override."
-msgstr "以 Loyalsoldier 作为基础规则源。选择黑名单或白名单模式，只额外填写少量需要覆盖的域名。"
+msgid "Manage a small AnyTLS node list. Use a node to copy it into the active sing-box config."
+msgstr "管理轻量 AnyTLS 节点列表。使用节点会复制到当前 sing-box 配置。"
+
+msgid "SNI"
+msgstr "SNI"
+
+msgid "Invalid remote access parameters."
+msgstr "远程访问参数无效。"
+
+msgid "Remote access update failed. Check the service status."
+msgstr "远程访问更新失败，请检查服务状态。"
+
+msgid "Remote access is not ready."
+msgstr "远程访问尚未就绪。"
+
+msgid "Remote access configuration updated."
+msgstr "远程访问配置已更新。"
 
 msgid "Rule policy"
 msgstr "规则策略"
@@ -475,20 +154,20 @@ msgstr "黑名单模式"
 msgid "Whitelist mode"
 msgstr "白名单模式"
 
-msgid "Blacklist: default direct, listed proxy domains use the node. Whitelist: default proxy, listed direct domains go direct."
-msgstr "黑名单：默认直连，代理列表域名走节点。白名单：默认代理，直连列表域名走直连。"
-
-msgid "Rule source"
-msgstr "规则来源"
-
 msgid "Global proxy"
 msgstr "全局代理"
 
 msgid "Direct only"
 msgstr "仅直连"
 
+msgid "Rule source"
+msgstr "规则来源"
+
 msgid "Source base URL"
 msgstr "来源基础 URL"
+
+msgid "GeoIP source base URL"
+msgstr "GeoIP 来源基础 URL"
 
 msgid "Direct rule-set path"
 msgstr "直连规则集路径"
@@ -496,56 +175,26 @@ msgstr "直连规则集路径"
 msgid "Proxy rule-set path"
 msgstr "代理规则集路径"
 
+msgid "Direct GeoIP rule-set path"
+msgstr "直连 GeoIP 规则集路径"
+
+msgid "Proxy GeoIP rule-set paths"
+msgstr "代理 GeoIP 规则集路径"
+
 msgid "User direct domains"
 msgstr "用户直连域名"
-
-msgid "One domain per line. These domains always go direct and take priority over the base rules."
-msgstr "每行一个域名。这些域名始终直连，并优先于基础规则。"
 
 msgid "User proxy domains"
 msgstr "用户代理域名"
 
-msgid "One domain per line. These domains always use the node and take priority over the base rules."
-msgstr "每行一个域名。这些域名始终走节点，并优先于基础规则。"
+msgid "User direct IP/CIDR"
+msgstr "用户直连 IP/CIDR"
+
+msgid "User proxy IP/CIDR"
+msgstr "用户代理 IP/CIDR"
 
 msgid "Rule actions"
 msgstr "规则操作"
-
-msgid "Update base rules"
-msgstr "更新基础规则"
-
-msgid "Refresh status"
-msgstr "刷新状态"
-
-msgid "Rule files"
-msgstr "规则文件"
-
-msgid "Not updated"
-msgstr "未更新"
-
-msgid "Result"
-msgstr "结果"
-
-msgid "No result"
-msgstr "无结果"
-
-msgid "Domain or IP"
-msgstr "域名或 IP"
-
-msgid "Domain or IP is required."
-msgstr "请输入域名或 IP。"
-
-msgid "Test policy"
-msgstr "测试策略"
-
-msgid "Rules updated successfully."
-msgstr "规则已更新成功。"
-
-msgid "Rule update started. Refresh status in a moment."
-msgstr "规则更新已开始，稍后刷新状态查看结果。"
-
-msgid "Rule status refreshed."
-msgstr "规则状态已刷新。"
 
 msgid "Private IP direct"
 msgstr "私有 IP 直连"
@@ -556,239 +205,38 @@ msgstr "阻断 QUIC"
 msgid "Block WebRTC STUN/TURN"
 msgstr "阻断 WebRTC STUN/TURN"
 
-msgid "Reject forwarded UDP to common STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) on managed LAN/NetBird interfaces. Other ports and router-originated traffic are not blocked. Using an HTTP/SOCKS proxy for web requests does not guarantee that WebRTC uses a remote proxy exit. Re-apply forwarding after changing this option."
-msgstr "拒绝受管 LAN/NetBird 接口转发到常见 STUN/TURN 端口（3478-3481、5349-5350、19302-19309）的 UDP；不拦截其他端口或路由器自身发出的流量。网页使用 HTTP/SOCKS 代理不代表 WebRTC 一定走远端代理出口。修改后需要重新应用转发。"
-
-msgid "Reject UDP/443 so browsers and apps fall back from HTTP/3/QUIC to TCP/TLS. This can make proxy routing more predictable, but may reduce speed for services that benefit from QUIC."
-msgstr "拒绝 UDP/443，让浏览器和应用从 HTTP/3/QUIC 回退到 TCP/TLS。这样代理分流更可预测，但可能降低依赖 QUIC 的服务速度。"
-
-msgid "Transparent proxy"
-msgstr "透明代理"
-
-msgid "Transparent mode"
-msgstr "透明模式"
-
-msgid "Transparent port"
-msgstr "透明代理端口"
-
-msgid "Startup mode"
-msgstr "启动方式"
-
-msgid "Start local proxy"
-msgstr "启动本机代理"
-
-msgid "Start transparent proxy"
-msgstr "启动透明代理"
-
-msgid "Stop"
-msgstr "停止"
-
-msgid "Local proxy keeps only SOCKS/HTTP. Transparent proxy adds a sing-box transparent inbound; redirect is the default."
-msgstr "本机代理只启动 SOCKS/HTTP。透明代理会额外启动 sing-box 透明入站，默认 redirect。"
-
-msgid "Recent Stargate and sing-box logs."
-msgstr "最近的 Stargate 和 sing-box 日志。"
-
-msgid "Recent logs"
-msgstr "最近日志"
-
-msgid "No logs"
-msgstr "没有日志"
-
-msgid "Show logs"
-msgstr "显示日志"
-
-msgid "Runtime"
-msgstr "运行状态"
-
-msgid "Local proxy"
-msgstr "本机代理"
-
-msgid "Enable Stargate with local SOCKS/HTTP inbounds only. Use Save & Apply in the bottom-right corner to commit this choice."
-msgstr "启用 Stargate 本机 SOCKS/HTTP 入站。勾选后使用右下角“保存&应用”提交。"
-
-msgid "Optional transparent inbound. It can only be selected after Local proxy is selected; Stargate still does not write firewall or DNS takeover rules by itself."
-msgstr "可选透明入站。需要先勾选本机代理；Stargate 仍不会自动写入防火墙或 DNS 接管规则。"
-
-msgid "Optional transparent inbound. Enable local proxy first, then configure forwarding on the Advanced page."
-msgstr "可选透明入站。需要先勾选本机代理；之后到高级页配置转发。"
-
-msgid "Forwarding and system integration settings for transparent proxy."
-msgstr "透明代理的转发和系统集成设置。"
-
-msgid "Forwarding"
-msgstr "转发配置"
-
-msgid "Forwarding rules"
-msgstr "转发规则"
-
-msgid "No firewall backend status."
-msgstr "没有防火墙后端状态。"
-
-msgid "Applies or removes only Stargate-owned transparent proxy forwarding rules. Backend is selected automatically: nftables first, iptables fallback."
-msgstr "只应用或清理 Stargate 自己的透明代理转发规则。后端自动选择：优先 nftables，缺失时回退 iptables。"
-
-msgid "Apply transparent forwarding"
-msgstr "应用透明代理转发"
-
-msgid "Clean Stargate forwarding"
-msgstr "清理 Stargate 转发"
-
-msgid "Enable local proxy first."
-msgstr "请先勾选本机代理。"
-
-msgid "AnyTLS primary"
-msgstr "AnyTLS 主节点"
-
-msgid "Baidu Connection"
-msgstr "百度连接"
-
-msgid "Google Connection"
-msgstr "谷歌连接"
-
-msgid "GitHub Connection"
-msgstr "GitHub 连接"
-
-msgid "Touch Check"
-msgstr "点击检测"
-
-msgid "Direct local outlet"
-msgstr "本机直连出口"
-
-msgid "Check..."
-msgstr "检测中..."
-
-msgid "Problem detected!"
-msgstr "检测异常"
-
 msgid "Running"
 msgstr "运行中"
 
 msgid "Stopped"
 msgstr "未运行"
 
-msgid "Enable Stargate"
-msgstr "启用 Stargate"
+msgid "Unknown"
+msgstr "未知"
 
-msgid "Traffic"
-msgstr "流量接管"
-
-msgid "LAN proxy"
-msgstr "局域网代理"
-
-msgid "NetBird exit proxy"
-msgstr "NetBird 出口代理"
-
-msgid "Proxy connectivity"
-msgstr "代理连通性"
-
-msgid "Add and select a node"
-msgstr "添加并选择节点"
-
-msgid "Enable Stargate first"
-msgstr "请先启用 Stargate"
-
-msgid "Checking…"
-msgstr "检测中…"
-
-msgid "Failed"
-msgstr "未连通"
-
-msgid "Inbound ports"
-msgstr "分流与入站端口"
-
-msgid "Global default inbound and dedicated proxy inbounds. Dedicated ports can be bound to specific egress nodes for device-specific routing."
-msgstr "全局主入站与独立分流代理端口。独立分流端口可绑定至特定出口节点，实现局域网设备按端口分流。"
-
-msgid "Dedicated inbound ports"
-msgstr "独立分流端口列表"
-
-msgid "Assign dedicated LAN SOCKS/HTTP ports to specific nodes for device-specific routing without exposing unused nodes. Listening on 0.0.0.0 exposes the port on every interface, so keep WAN input closed in the firewall."
-msgstr "为指定节点分配专属的 SOCKS/HTTP 端口，供局域网指定设备直接连接，无需将所有节点端口全部暴露。监听 0.0.0.0 会在所有接口暴露端口，请保持防火墙 WAN 入站关闭。"
-
-msgid "Bound node"
-msgstr "绑定出口节点"
-
-msgid "Purpose"
-msgstr "端口用途"
-
-msgid "e.g. Living room TV / Workstation"
-msgstr "例如：客厅电视 / 工作机"
+msgid "Pending"
+msgstr "等待应用"
 
 msgid "Configured"
 msgstr "已配置端口"
 
-msgid "Remote access"
-msgstr "远程访问"
+msgid "Applied"
+msgstr "已应用"
 
-msgid "Remote access is not ready."
-msgstr "远程访问尚未就绪。"
+msgid "Failed"
+msgstr "未连通"
 
-msgid "Remote access configuration updated."
-msgstr "远程访问配置已更新。"
+msgid "Disabled"
+msgstr "已停用"
 
-msgid "Remote access update failed. Check the service status."
-msgstr "远程访问更新失败，请检查服务状态。"
+msgid "Disable"
+msgstr "停用"
 
-msgid "Invalid remote access parameters."
-msgstr "远程访问参数无效。"
+msgid "Enable"
+msgstr "启用"
 
-msgid "Remote access component is not installed."
-msgstr "远程访问组件尚未安装。"
-
-msgid "Remote access is not enrolled or its status is unavailable."
-msgstr "远程访问尚未开通，或无法读取状态。"
-
-msgid "Device"
-msgstr "设备"
-
-msgid "Role"
-msgstr "角色"
-
-msgid "Provider"
-msgstr "发布端"
-
-msgid "Visitor"
-msgstr "访问端"
-
-msgid "Configuration revision"
-msgstr "配置版本"
-
-msgid "Sync configuration"
-msgstr "同步配置"
-
-msgid "Mapping ID"
-msgstr "映射标识"
-
-msgid "LAN target"
-msgstr "内网目标"
-
-msgid "Client local port"
-msgstr "客户端本地端口"
-
-msgid "Allowed visitors"
-msgstr "获准访问的设备"
-
-msgid "Delete this remote access mapping?"
-msgstr "删除此远程访问映射？"
-
-msgid "No remote access mappings."
-msgstr "暂无远程访问映射。"
-
-msgid "Add mapping"
-msgstr "添加映射"
-
-msgid "No visitor device is enrolled."
-msgstr "尚无已开通的访问设备。"
-
-msgid "LAN IPv4 address"
-msgstr "内网 IPv4 地址"
-
-msgid "Target port"
-msgstr "目标端口"
-
-msgid "Visitor device"
-msgstr "访问设备"
+msgid "Enabled"
+msgstr "已启用"
 
 msgid "Channel"
 msgstr "通道"
@@ -798,6 +246,9 @@ msgstr "发布服务"
 
 msgid "Local endpoints"
 msgstr "本地入口"
+
+msgid "Remote access component is not installed."
+msgstr "远程访问组件尚未安装。"
 
 msgid "Enrollment link"
 msgstr "开通链接"
@@ -811,11 +262,23 @@ msgstr "同时导入普通代理节点"
 msgid "Enroll device"
 msgstr "开通设备"
 
+msgid "Remote access is not enrolled or its status is unavailable."
+msgstr "远程访问尚未开通，或无法读取状态。"
+
+msgid "Device"
+msgstr "设备"
+
+msgid "Configuration revision"
+msgstr "配置版本"
+
 msgid "Channel service"
 msgstr "通道服务"
 
 msgid "Fixed channel node"
 msgstr "固定通道节点"
+
+msgid "Server"
+msgstr "服务器"
 
 msgid "TLS server name"
 msgstr "TLS 服务器名称"
@@ -823,17 +286,17 @@ msgstr "TLS 服务器名称"
 msgid "Channel configuration"
 msgstr "通道配置"
 
-msgid "Pending"
-msgstr "等待应用"
+msgid "Sync configuration"
+msgstr "同步配置"
 
 msgid "Start channel"
 msgstr "启动通道"
 
-msgid "Stop channel"
-msgstr "停止通道"
-
 msgid "Stop the remote access channel?"
 msgstr "停止远程访问通道？"
+
+msgid "Stop channel"
+msgstr "停止通道"
 
 msgid "Update the remote access component to manage services and local endpoints."
 msgstr "请升级远程访问组件后管理发布服务与本地入口。"
@@ -847,11 +310,29 @@ msgstr "发布服务"
 msgid "Service ID"
 msgstr "服务标识"
 
+msgid "LAN target"
+msgstr "内网目标"
+
+msgid "Allowed visitors"
+msgstr "获准访问的设备"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Actions"
+msgstr "操作"
+
+msgid "Edit"
+msgstr "编辑"
+
 msgid "Authorization"
 msgstr "访问授权"
 
 msgid "Delete this published service?"
 msgstr "删除此发布服务？"
+
+msgid "Delete"
+msgstr "删除"
 
 msgid "No published services."
 msgstr "暂无发布服务。"
@@ -883,23 +364,311 @@ msgstr "暂无获准访问的服务。"
 msgid "LAN IP address"
 msgstr "内网 IP 地址"
 
+msgid "Target port"
+msgstr "目标端口"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Save"
+msgstr "保存"
+
 msgid "Local endpoint"
 msgstr "本地入口"
 
-msgid "Unknown"
-msgstr "未知"
+msgid "Listen address"
+msgstr "监听地址"
 
-msgid "Enabled"
-msgstr "已启用"
+msgid "Client local port"
+msgstr "客户端本地端口"
 
-msgid "Disabled"
-msgstr "已停用"
+msgid "Forwarding and system integration settings for transparent proxy."
+msgstr "透明代理的转发和系统集成设置。"
 
-msgid "Enable"
-msgstr "启用"
+msgid "Forwarding"
+msgstr "转发配置"
 
-msgid "Disable"
-msgstr "停用"
+msgid "Forwarding rules"
+msgstr "转发规则"
 
-msgid "Deduplication"
-msgstr "去重编解码"
+msgid "Action failed"
+msgstr "操作失败"
+
+msgid "No firewall backend status."
+msgstr "没有防火墙后端状态。"
+
+msgid "Applies or removes only Stargate-owned transparent proxy forwarding rules. Backend is selected automatically: nftables first, iptables fallback."
+msgstr "只应用或清理 Stargate 自己的透明代理转发规则。后端自动选择：优先 nftables，缺失时回退 iptables。"
+
+msgid "Apply transparent forwarding"
+msgstr "应用透明代理转发"
+
+msgid "Clean Stargate forwarding"
+msgstr "清理 Stargate 转发"
+
+msgid "Remove forwarding? Managed traffic will no longer use the proxy."
+msgstr "清理转发后，受管流量将不再经过代理，继续？"
+
+msgid "Transparent port"
+msgstr "透明代理端口"
+
+msgid "NetBird interface"
+msgstr "NetBird 接口"
+
+msgid "Please select a file first."
+msgstr "请先选择文件。"
+
+msgid "Operation completed."
+msgstr "操作完成。"
+
+msgid "Maintain sing-box paths, future component upgrades, and Stargate backup restore."
+msgstr "维护 sing-box 路径、后续组件升级和 Stargate 备份还原。"
+
+msgid "sing-box settings"
+msgstr "sing-box 设置"
+
+msgid "Current version"
+msgstr "当前版本"
+
+msgid "not detected"
+msgstr "未检测到"
+
+msgid "Component upgrades"
+msgstr "组件升级"
+
+msgid "Replace sing-box with this file?"
+msgstr "使用此文件替换 sing-box？"
+
+msgid "Upload upgrade"
+msgstr "上传升级"
+
+msgid "Rollback sing-box?"
+msgstr "回滚 sing-box？"
+
+msgid "Rollback"
+msgstr "回滚"
+
+msgid "Backup restore"
+msgstr "备份还原"
+
+msgid "Restore backup file"
+msgstr "恢复备份文件"
+
+msgid "Create backup file"
+msgstr "创建备份文件"
+
+msgid "Download backup"
+msgstr "下载备份"
+
+msgid "Replace current configuration with this backup?"
+msgstr "使用此备份替换当前配置？"
+
+msgid "Restore backup"
+msgstr "恢复备份"
+
+msgid "Restore default config"
+msgstr "恢复默认配置"
+
+msgid "Reset Stargate config to defaults and stop the service?"
+msgstr "将 Stargate 配置恢复默认并停止服务？"
+
+msgid "Reset"
+msgstr "执行重置"
+
+msgid "Rollback generated config"
+msgstr "回滚生成配置"
+
+msgid "Rollback generated configuration?"
+msgstr "回滚生成配置？"
+
+msgid "Recent Stargate and sing-box logs."
+msgstr "最近的 Stargate 和 sing-box 日志。"
+
+msgid "Recent logs"
+msgstr "最近日志"
+
+msgid "No logs"
+msgstr "没有日志"
+
+msgid "Filtered logs"
+msgstr "过滤日志"
+
+msgid "Raw logs"
+msgstr "原始日志"
+
+msgid "Clear Stargate and system logs?"
+msgstr "清空 Stargate 和系统日志？"
+
+msgid "Logs cleared"
+msgstr "日志已清理"
+
+msgid "Clear logs"
+msgstr "清理日志"
+
+msgid "Active node"
+msgstr "当前使用节点"
+
+msgid "Type"
+msgstr "类型"
+
+msgid "Label"
+msgstr "标签"
+
+msgid "Port"
+msgstr "端口"
+
+msgid "Password"
+msgstr "密码"
+
+msgid "Allow insecure TLS"
+msgstr "允许不安全 TLS"
+
+msgid "Inbound ports"
+msgstr "分流与入站端口"
+
+msgid "Global default inbound and dedicated proxy inbounds. Dedicated ports can be bound to specific egress nodes for device-specific routing."
+msgstr "全局主入站与独立分流代理端口。独立分流端口可绑定至特定出口节点，实现局域网设备按端口分流。"
+
+msgid "SOCKS listen"
+msgstr "SOCKS 监听地址"
+
+msgid "SOCKS port"
+msgstr "SOCKS 端口"
+
+msgid "HTTP listen"
+msgstr "HTTP 监听地址"
+
+msgid "HTTP port"
+msgstr "HTTP 端口"
+
+msgid "SOCKS and HTTP ports cannot be the same."
+msgstr "SOCKS 端口与 HTTP 端口不能相同。"
+
+msgid "Dedicated inbound ports"
+msgstr "独立分流端口列表"
+
+msgid "Assign dedicated LAN SOCKS/HTTP ports to specific nodes for device-specific routing without exposing unused nodes. Listening on 0.0.0.0 exposes the port on every interface, so keep WAN input closed in the firewall."
+msgstr "为指定节点分配专属的 SOCKS/HTTP 端口，供局域网指定设备直接连接，无需将所有节点端口全部暴露。监听 0.0.0.0 会在所有接口暴露端口，请保持防火墙 WAN 入站关闭。"
+
+msgid "Bound node"
+msgstr "绑定出口节点"
+
+msgid "Purpose"
+msgstr "端口用途"
+
+msgid "e.g. Living room TV / Workstation"
+msgstr "例如：客厅电视 / 工作机"
+
+msgid "Dedicated port"
+msgstr "独立端口"
+
+msgid "At least one port (SOCKS or HTTP) is required."
+msgstr "至少需要填入一个端口（SOCKS 或 HTTP）。"
+
+msgid "Invalid port (1-65535)."
+msgstr "端口无效（必须为 1-65535）。"
+
+msgid "Port conflicts with a reserved Stargate port."
+msgstr "端口与 Stargate 保留端口冲突。"
+
+msgid "Port is already occupied by another node."
+msgstr "端口已被其他节点占用。"
+
+msgid "Add and select a node"
+msgstr "添加并选择节点"
+
+msgid "Dedicated proxy ports:"
+msgstr "独立代理端口："
+
+msgid "same as active node"
+msgstr "与当前节点相同"
+
+msgid "Proxy connectivity"
+msgstr "代理连通性"
+
+msgid "Check"
+msgstr "检查"
+
+msgid "Checking…"
+msgstr "检测中…"
+
+msgid "Connected"
+msgstr "已连通"
+
+msgid "Baidu"
+msgstr "百度"
+
+msgid "Google"
+msgstr "谷歌"
+
+msgid "Enable Stargate"
+msgstr "启用 Stargate"
+
+msgid "Traffic"
+msgstr "流量接管"
+
+msgid "LAN proxy"
+msgstr "局域网代理"
+
+msgid "NetBird exit proxy"
+msgstr "NetBird 出口代理"
+
+msgid "Enable Stargate first"
+msgstr "请先启用 Stargate"
+
+msgid "Result"
+msgstr "结果"
+
+msgid "No result"
+msgstr "无结果"
+
+msgid "Use Loyalsoldier clash-rules for domain rules and sing-box GeoIP rule-sets for IP CIDR routing; user overrides are only for exceptions."
+msgstr "域名规则使用 Loyalsoldier clash-rules，IP 分流使用 sing-box GeoIP rule-set；用户规则只用于少量例外覆盖。"
+
+msgid "Blacklist: default direct, listed proxy domains use the node. Whitelist: default proxy, listed direct domains go direct."
+msgstr "黑名单：默认直连，代理列表域名走节点。白名单：默认代理，直连列表域名走直连。"
+
+msgid "One domain per line. These domains always go direct and take priority over the base rules."
+msgstr "每行一个域名。这些域名始终直连，并优先于基础规则。"
+
+msgid "One domain per line. These domains always use the node and take priority over the base rules."
+msgstr "每行一个域名。这些域名始终走节点，并优先于基础规则。"
+
+msgid "Optional. Base GeoIP-style CIDR rules already cover common direct IP ranges; add only exceptions."
+msgstr "可选。基础 CIDR 规则已覆盖常见直连 IP 段，只在有例外时填写。"
+
+msgid "Optional. Base CIDR rules already cover common proxy IP ranges such as Telegram; add only exceptions."
+msgstr "可选。基础 CIDR 规则已覆盖 Telegram 等常见代理 IP 段，只在有例外时填写。"
+
+msgid "Rule files"
+msgstr "规则文件"
+
+msgid "Not updated"
+msgstr "未更新"
+
+msgid "Rule update started. Refresh status in a moment."
+msgstr "规则更新已开始，稍后刷新状态查看结果。"
+
+msgid "Update base rules"
+msgstr "更新基础规则"
+
+msgid "Rule status refreshed."
+msgstr "规则状态已刷新。"
+
+msgid "Refresh status"
+msgstr "刷新状态"
+
+msgid "Domain or IP"
+msgstr "域名或 IP"
+
+msgid "Domain or IP is required."
+msgstr "请输入域名或 IP。"
+
+msgid "Test policy"
+msgstr "测试策略"
+
+msgid "Reject LAN UDP/443 at the firewall so browsers and apps fall back from HTTP/3/QUIC to TCP/TLS. Re-apply forwarding after changing this option."
+msgstr "在防火墙层拒绝局域网 UDP/443，让浏览器和应用从 HTTP/3/QUIC 回退到 TCP/TLS。修改后需要重新应用转发。"
+
+msgid "Reject forwarded UDP to common STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) on managed LAN/NetBird interfaces. Other ports and router-originated traffic are not blocked. Using an HTTP/SOCKS proxy for web requests does not guarantee that WebRTC uses a remote proxy exit. Re-apply forwarding after changing this option."
+msgstr "拒绝受管 LAN/NetBird 接口转发到常见 STUN/TURN 端口（3478-3481、5349-5350、19302-19309）的 UDP；不拦截其他端口或路由器自身发出的流量。网页使用 HTTP/SOCKS 代理不代表 WebRTC 一定走远端代理出口。修改后需要重新应用转发。"

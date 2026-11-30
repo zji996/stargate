@@ -90,6 +90,7 @@ def decode_po_string(text):
 
 def parse_po(path):
     entries = []
+    seen = {}
     current = None
     field = None
 
@@ -100,38 +101,58 @@ def parse_po(path):
         msgid = current.get("msgid")
         msgstr = current.get("msgstr")
         if msgid is not None and msgstr is not None and not current.get("fuzzy"):
+            key = (current.get("msgctxt"), msgid)
+            lineno = current.get("line", 0)
+            if key in seen:
+                raise ValueError(
+                    "%s:%d: duplicate msgid %r (first seen at line %d)"
+                    % (path, lineno, msgid, seen[key])
+                )
+            seen[key] = lineno
             entries.append((current.get("msgctxt"), msgid, msgstr))
         current = None
 
     with open(path, "r", encoding="utf-8") as handle:
-        for raw in handle:
+        for lineno, raw in enumerate(handle, start=1):
             line = raw.strip()
             if not line:
                 flush()
                 field = None
                 continue
             if line.startswith("#,") and "fuzzy" in line:
+                if current is not None and ("msgid" in current or "msgstr" in current):
+                    flush()
+                    field = None
                 if current is None:
-                    current = {}
+                    current = {"line": lineno}
                 current["fuzzy"] = True
                 continue
             if line.startswith("#"):
                 continue
             if line.startswith("msgctxt "):
+                if current is not None and (
+                    "msgctxt" in current or "msgid" in current or "msgstr" in current
+                ):
+                    flush()
+                    field = None
                 if current is None:
-                    current = {}
+                    current = {"line": lineno}
                 current["msgctxt"] = decode_po_string(line[8:].strip())
                 field = "msgctxt"
                 continue
             if line.startswith("msgid "):
+                if current is not None and ("msgid" in current or "msgstr" in current):
+                    flush()
+                    field = None
                 if current is None:
-                    current = {}
+                    current = {"line": lineno}
+                current.setdefault("line", lineno)
                 current["msgid"] = decode_po_string(line[6:].strip())
                 field = "msgid"
                 continue
             if line.startswith("msgstr "):
                 if current is None:
-                    current = {}
+                    current = {"line": lineno}
                 current["msgstr"] = decode_po_string(line[7:].strip())
                 field = "msgstr"
                 continue
@@ -174,7 +195,12 @@ def main(argv):
     if len(argv) != 3:
         print("usage: po2lmo.py input.po output.lmo", file=sys.stderr)
         return 2
-    write_lmo(parse_po(argv[1]), argv[2])
+    try:
+        entries = parse_po(argv[1])
+    except ValueError as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return 1
+    write_lmo(entries, argv[2])
     return 0
 
 

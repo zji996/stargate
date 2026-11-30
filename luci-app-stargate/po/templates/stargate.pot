@@ -24,298 +24,22 @@ msgstr ""
 msgid "Rules"
 msgstr ""
 
-msgid "Advanced"
-msgstr ""
-
 msgid "Logs"
 msgstr ""
 
-msgid "Component Settings"
+msgid "Advanced"
+msgstr ""
+
+msgid "Deduplication"
+msgstr ""
+
+msgid "Remote access"
 msgstr ""
 
 msgid "Maintenance"
 msgstr ""
 
-msgid "Runtime status, startup mode, and local outlet checks."
-msgstr ""
-
-msgid "Runtime status, proxy mode, and local outlet checks."
-msgstr ""
-
-msgid "No active node is configured. Add a node on the Node page and choose Use this node before enabling or starting Stargate."
-msgstr ""
-
-msgid "Operation result"
-msgstr ""
-
-msgid "Manage sing-box component paths and explicit config lifecycle actions."
-msgstr ""
-
-msgid "Manage sing-box paths, future component upgrades, and Stargate backup restore."
-msgstr ""
-
-msgid "Maintain sing-box paths, future component upgrades, and Stargate backup restore."
-msgstr ""
-
-msgid "Runtime maintenance"
-msgstr ""
-
-msgid "sing-box settings"
-msgstr ""
-
-msgid "Log level"
-msgstr ""
-
-msgid "Generated config"
-msgstr ""
-
 msgid "sing-box binary"
-msgstr ""
-
-msgid "Path to the sing-box executable used by Stargate."
-msgstr ""
-
-msgid "Component upgrades"
-msgstr ""
-
-msgid "Current version"
-msgstr ""
-
-msgid "Upload upgrade"
-msgstr ""
-
-msgid "Use the Lua CBI page on this router to show live version."
-msgstr ""
-
-msgid "Reserved for future sing-box and Stargate component upgrade controls. Current releases keep upgrades manual to avoid changing router packages unexpectedly."
-msgstr ""
-
-msgid "Status"
-msgstr ""
-
-msgid "sing-box: "
-msgstr ""
-
-msgid "service: "
-msgstr ""
-
-msgid "config: "
-msgstr ""
-
-msgid "not detected"
-msgstr ""
-
-msgid "unknown"
-msgstr ""
-
-msgid "not ready"
-msgstr ""
-
-msgid "active node required"
-msgstr ""
-
-msgid "Actions"
-msgstr ""
-
-msgid "Maintenance actions"
-msgstr ""
-
-msgid "Backup restore"
-msgstr ""
-
-msgid "Generate"
-msgstr ""
-
-msgid "Generated"
-msgstr ""
-
-msgid "Check"
-msgstr ""
-
-msgid "Check passed"
-msgstr ""
-
-msgid "Apply"
-msgstr ""
-
-msgid "Applied"
-msgstr ""
-
-msgid "Restart"
-msgstr ""
-
-msgid "Restarted"
-msgstr ""
-
-msgid "Rollback"
-msgstr ""
-
-msgid "Rollback config"
-msgstr ""
-
-msgid "Build the next sing-box config from UCI. It only writes the staging file and does not start the service."
-msgstr ""
-
-msgid "Run sing-box check against the staging config before it becomes active."
-msgstr ""
-
-msgid "Validate and replace the active config. It does not enable transparent proxy or change firewall rules."
-msgstr ""
-
-msgid "Restart only the Stargate sing-box service with the current active config."
-msgstr ""
-
-msgid "Restore the last backup config created before Apply. If Stargate is running, it restarts with the restored config."
-msgstr ""
-
-msgid "Back up or restore Stargate client, rules, and generated sing-box configuration."
-msgstr ""
-
-msgid "Note: restoring config across very different versions may cause compatibility issues."
-msgstr ""
-
-msgid "Create backup file"
-msgstr ""
-
-msgid "Download backup"
-msgstr ""
-
-msgid "Exports Stargate UCI config, generated config, backup config, env, and local rule files."
-msgstr ""
-
-msgid "Restore backup file"
-msgstr ""
-
-msgid "Restore backup"
-msgstr ""
-
-msgid "Restore a backup created by Stargate. The current UCI config is kept as /etc/config/stargate.restore_from."
-msgstr ""
-
-msgid "Restore default config"
-msgstr ""
-
-msgid "Reset"
-msgstr ""
-
-msgid "Reset Stargate config to defaults and stop the service?"
-msgstr ""
-
-msgid "Reset only Stargate's own UCI config. It does not touch PassWall2, OpenClash, DHCP, dnsmasq, or firewall rules."
-msgstr ""
-
-msgid "Rollback generated config"
-msgstr ""
-
-msgid "Restore the last generated config backup created before Apply. If Stargate is running, it restarts with the restored config."
-msgstr ""
-
-msgid "Choose a backup file first."
-msgstr ""
-
-msgid "Blocked until an active node is configured on the Node page."
-msgstr ""
-
-msgid "Primary node"
-msgstr ""
-
-msgid "Active node"
-msgstr ""
-
-msgid "Manage a small AnyTLS node list. Use a node to copy it into the active sing-box config."
-msgstr ""
-
-msgid "Type"
-msgstr ""
-
-msgid "Label"
-msgstr ""
-
-msgid "Server"
-msgstr ""
-
-msgid "Port"
-msgstr ""
-
-msgid "Password"
-msgstr ""
-
-msgid "SNI"
-msgstr ""
-
-msgid "Allow insecure TLS"
-msgstr ""
-
-msgid "Add node"
-msgstr ""
-
-msgid "Edit node"
-msgstr ""
-
-msgid "Edit"
-msgstr ""
-
-msgid "Add"
-msgstr ""
-
-msgid "Save"
-msgstr ""
-
-msgid "Cancel"
-msgstr ""
-
-msgid "Unset"
-msgstr ""
-
-msgid "Add node by link"
-msgstr ""
-
-msgid "Add by link"
-msgstr ""
-
-msgid "AnyTLS link"
-msgstr ""
-
-msgid "Use this node"
-msgstr ""
-
-msgid "Keep unchanged if empty"
-msgstr ""
-
-msgid "Node list"
-msgstr ""
-
-msgid "Active"
-msgstr ""
-
-msgid "Insecure"
-msgstr ""
-
-msgid "TLS verify"
-msgstr ""
-
-msgid "Use"
-msgstr ""
-
-msgid "Delete"
-msgstr ""
-
-msgid "No nodes yet"
-msgstr ""
-
-msgid "Local inbound"
-msgstr ""
-
-msgid "SOCKS listen"
-msgstr ""
-
-msgid "SOCKS port"
-msgstr ""
-
-msgid "HTTP listen"
-msgstr ""
-
-msgid "HTTP port"
 msgstr ""
 
 msgid "DNS policy"
@@ -327,13 +51,13 @@ msgstr ""
 msgid "TCP direct + DoH remote"
 msgstr ""
 
-msgid "Recommended: direct domains use domestic TCP DNS; domains matched by proxy rules use remote DoH through the selected node. Stargate only writes sing-box internal DNS and does not take over dnsmasq."
-msgstr ""
-
 msgid "Recommended: direct domains use domestic TCP DNS; domains matched by proxy rules use remote DoH through the selected node."
 msgstr ""
 
 msgid "Strategy"
+msgstr ""
+
+msgid "Direct DNS server"
 msgstr ""
 
 msgid "AliDNS TCP (recommended)"
@@ -360,19 +84,19 @@ msgstr ""
 msgid "Custom direct DoH path"
 msgstr ""
 
-msgid "Quad9 DoH (recommended)"
+msgid "Remote DNS server"
+msgstr ""
+
+msgid "Google DoH (recommended)"
+msgstr ""
+
+msgid "Quad9 DoH"
 msgstr ""
 
 msgid "Cloudflare DoH"
 msgstr ""
 
 msgid "Cloudflare Security DoH"
-msgstr ""
-
-msgid "Google DoH"
-msgstr ""
-
-msgid "Quad9 DoH"
 msgstr ""
 
 msgid "Used for domains matched by proxy rules. Presets avoid protocol and path mismatches that often make DNS fail silently."
@@ -384,49 +108,40 @@ msgstr ""
 msgid "Custom remote DNS server"
 msgstr ""
 
-msgid "Direct DNS transport"
-msgstr ""
-
-msgid "Direct DNS server"
-msgstr ""
-
-msgid "Remote DNS transport"
-msgstr ""
-
-msgid "Remote DNS server"
-msgstr ""
-
 msgid "DoH path"
 msgstr ""
 
 msgid "Final resolver"
 msgstr ""
 
-msgid "Recommended: Direct. Proxy rule matches still use Remote automatically; Direct only controls the fallback resolver."
-msgstr ""
-
-msgid "Remote"
-msgstr ""
-
-msgid "Direct"
-msgstr ""
-
-msgid "System local"
-msgstr ""
-
-msgid "DNS hijack"
+msgid "Follows rule mode: Direct for blacklist/direct, Remote for whitelist/global proxy."
 msgstr ""
 
 msgid "DNS redirect"
 msgstr ""
 
-msgid "Force managed devices to use Stargate DNS when transparent proxy firewall rules are applied."
+msgid "Redirect IPv4 and IPv6 DNS for managed devices. Local domains use dnsmasq; other queries follow rule priority."
 msgstr ""
 
 msgid "DNS redirect port"
 msgstr ""
 
-msgid "Use Loyalsoldier as the base rule source. Pick a blacklist or whitelist routing mode, then add only the few domains you want to override."
+msgid "Manage a small AnyTLS node list. Use a node to copy it into the active sing-box config."
+msgstr ""
+
+msgid "SNI"
+msgstr ""
+
+msgid "Invalid remote access parameters."
+msgstr ""
+
+msgid "Remote access update failed. Check the service status."
+msgstr ""
+
+msgid "Remote access is not ready."
+msgstr ""
+
+msgid "Remote access configuration updated."
 msgstr ""
 
 msgid "Rule policy"
@@ -438,19 +153,19 @@ msgstr ""
 msgid "Whitelist mode"
 msgstr ""
 
-msgid "Blacklist: default direct, listed proxy domains use the node. Whitelist: default proxy, listed direct domains go direct."
-msgstr ""
-
-msgid "Rule source"
-msgstr ""
-
 msgid "Global proxy"
 msgstr ""
 
 msgid "Direct only"
 msgstr ""
 
+msgid "Rule source"
+msgstr ""
+
 msgid "Source base URL"
+msgstr ""
+
+msgid "GeoIP source base URL"
 msgstr ""
 
 msgid "Direct rule-set path"
@@ -459,55 +174,25 @@ msgstr ""
 msgid "Proxy rule-set path"
 msgstr ""
 
-msgid "User direct domains"
+msgid "Direct GeoIP rule-set path"
 msgstr ""
 
-msgid "One domain per line. These domains always go direct and take priority over the base rules."
+msgid "Proxy GeoIP rule-set paths"
+msgstr ""
+
+msgid "User direct domains"
 msgstr ""
 
 msgid "User proxy domains"
 msgstr ""
 
-msgid "One domain per line. These domains always use the node and take priority over the base rules."
+msgid "User direct IP/CIDR"
+msgstr ""
+
+msgid "User proxy IP/CIDR"
 msgstr ""
 
 msgid "Rule actions"
-msgstr ""
-
-msgid "Update base rules"
-msgstr ""
-
-msgid "Refresh status"
-msgstr ""
-
-msgid "Rule files"
-msgstr ""
-
-msgid "Not updated"
-msgstr ""
-
-msgid "Result"
-msgstr ""
-
-msgid "No result"
-msgstr ""
-
-msgid "Domain or IP"
-msgstr ""
-
-msgid "Domain or IP is required."
-msgstr ""
-
-msgid "Test policy"
-msgstr ""
-
-msgid "Rules updated successfully."
-msgstr ""
-
-msgid "Rule update started. Refresh status in a moment."
-msgstr ""
-
-msgid "Rule status refreshed."
 msgstr ""
 
 msgid "Private IP direct"
@@ -519,235 +204,37 @@ msgstr ""
 msgid "Block WebRTC STUN/TURN"
 msgstr ""
 
-msgid "Reject forwarded UDP to common STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) on managed LAN/NetBird interfaces. Other ports and router-originated traffic are not blocked. Using an HTTP/SOCKS proxy for web requests does not guarantee that WebRTC uses a remote proxy exit. Re-apply forwarding after changing this option."
+msgid "Running"
 msgstr ""
 
-msgid "Reject UDP/443 so browsers and apps fall back from HTTP/3/QUIC to TCP/TLS. This can make proxy routing more predictable, but may reduce speed for services that benefit from QUIC."
+msgid "Stopped"
 msgstr ""
 
-msgid "Transparent proxy"
+msgid "Unknown"
 msgstr ""
 
-msgid "Transparent mode"
-msgstr ""
-
-msgid "Transparent port"
-msgstr ""
-
-msgid "Startup mode"
-msgstr ""
-
-msgid "Start local proxy"
-msgstr ""
-
-msgid "Start transparent proxy"
-msgstr ""
-
-msgid "Stop"
-msgstr ""
-
-msgid "Local proxy keeps only SOCKS/HTTP. Transparent proxy adds a sing-box transparent inbound; redirect is the default."
-msgstr ""
-
-msgid "Recent Stargate and sing-box logs."
-msgstr ""
-
-msgid "Recent logs"
-msgstr ""
-
-msgid "No logs"
-msgstr ""
-
-msgid "Show logs"
-msgstr ""
-
-msgid "Runtime"
-msgstr ""
-
-msgid "Local proxy"
-msgstr ""
-
-msgid "Enable Stargate with local SOCKS/HTTP inbounds only. Use Save & Apply in the bottom-right corner to commit this choice."
-msgstr ""
-
-msgid "Optional transparent inbound. It can only be selected after Local proxy is selected; Stargate still does not write firewall or DNS takeover rules by itself."
-msgstr ""
-
-msgid "Optional transparent inbound. Enable local proxy first, then configure forwarding on the Advanced page."
-msgstr ""
-
-msgid "Forwarding and system integration settings for transparent proxy."
-msgstr ""
-
-msgid "Forwarding"
-msgstr ""
-
-msgid "Forwarding rules"
-msgstr ""
-
-msgid "No firewall backend status."
-msgstr ""
-
-msgid "Applies or removes only Stargate-owned transparent proxy forwarding rules. Backend is selected automatically: nftables first, iptables fallback."
-msgstr ""
-
-msgid "Apply transparent forwarding"
-msgstr ""
-
-msgid "Clean Stargate forwarding"
-msgstr ""
-
-msgid "Enable local proxy first."
-msgstr ""
-
-msgid "AnyTLS primary"
-msgstr ""
-
-msgid "Baidu Connection"
-msgstr ""
-
-msgid "Google Connection"
-msgstr ""
-
-msgid "GitHub Connection"
-msgstr ""
-
-msgid "Touch Check"
-msgstr ""
-
-msgid "Direct local outlet"
-msgstr ""
-
-msgid "Check..."
-msgstr ""
-
-msgid "Problem detected!"
-msgstr ""
-
-msgid "Dedicated port"
-msgstr ""
-
-msgid "Dedicated inbound port"
-msgstr ""
-
-msgid "Dedicated SOCKS port"
-msgstr ""
-
-msgid "Dedicated HTTP port"
-msgstr ""
-
-msgid "Dedicated proxy ports:"
-msgstr ""
-
-msgid "Dedicated proxy ports"
-msgstr ""
-
-msgid "Give a node its own LAN SOCKS/HTTP port. Domestic and private destinations still go direct; proxied traffic from that port uses this node. Listening on 0.0.0.0 exposes the port on every interface, so keep WAN input closed in the firewall."
-msgstr ""
-
-msgid "Listen address"
-msgstr ""
-
-msgid "same as active node"
-msgstr ""
-
-msgid "0.0.0.0 listens on every interface; keep WAN input closed in the firewall."
-msgstr ""
-
-msgid "Inbound ports"
-msgstr ""
-
-msgid "Global default inbound and dedicated proxy inbounds. Dedicated ports can be bound to specific egress nodes for device-specific routing."
-msgstr ""
-
-msgid "Dedicated inbound ports"
-msgstr ""
-
-msgid "Assign dedicated LAN SOCKS/HTTP ports to specific nodes for device-specific routing without exposing unused nodes. Listening on 0.0.0.0 exposes the port on every interface, so keep WAN input closed in the firewall."
-msgstr ""
-
-msgid "Bound node"
-msgstr ""
-
-msgid "Purpose"
-msgstr ""
-
-msgid "e.g. Living room TV / Workstation"
+msgid "Pending"
 msgstr ""
 
 msgid "Configured"
 msgstr ""
 
-msgid "Remote access"
+msgid "Applied"
 msgstr ""
 
-msgid "Remote access is not ready."
+msgid "Failed"
 msgstr ""
 
-msgid "Remote access configuration updated."
+msgid "Disabled"
 msgstr ""
 
-msgid "Remote access update failed. Check the service status."
+msgid "Disable"
 msgstr ""
 
-msgid "Invalid remote access parameters."
+msgid "Enable"
 msgstr ""
 
-msgid "Remote access component is not installed."
-msgstr ""
-
-msgid "Remote access is not enrolled or its status is unavailable."
-msgstr ""
-
-msgid "Device"
-msgstr ""
-
-msgid "Role"
-msgstr ""
-
-msgid "Provider"
-msgstr ""
-
-msgid "Visitor"
-msgstr ""
-
-msgid "Configuration revision"
-msgstr ""
-
-msgid "Sync configuration"
-msgstr ""
-
-msgid "Mapping ID"
-msgstr ""
-
-msgid "LAN target"
-msgstr ""
-
-msgid "Client local port"
-msgstr ""
-
-msgid "Allowed visitors"
-msgstr ""
-
-msgid "Delete this remote access mapping?"
-msgstr ""
-
-msgid "No remote access mappings."
-msgstr ""
-
-msgid "Add mapping"
-msgstr ""
-
-msgid "No visitor device is enrolled."
-msgstr ""
-
-msgid "LAN IPv4 address"
-msgstr ""
-
-msgid "Target port"
-msgstr ""
-
-msgid "Visitor device"
+msgid "Enabled"
 msgstr ""
 
 msgid "Channel"
@@ -757,6 +244,9 @@ msgid "Published services"
 msgstr ""
 
 msgid "Local endpoints"
+msgstr ""
+
+msgid "Remote access component is not installed."
 msgstr ""
 
 msgid "Enrollment link"
@@ -771,10 +261,22 @@ msgstr ""
 msgid "Enroll device"
 msgstr ""
 
+msgid "Remote access is not enrolled or its status is unavailable."
+msgstr ""
+
+msgid "Device"
+msgstr ""
+
+msgid "Configuration revision"
+msgstr ""
+
 msgid "Channel service"
 msgstr ""
 
 msgid "Fixed channel node"
+msgstr ""
+
+msgid "Server"
 msgstr ""
 
 msgid "TLS server name"
@@ -783,16 +285,16 @@ msgstr ""
 msgid "Channel configuration"
 msgstr ""
 
-msgid "Pending"
+msgid "Sync configuration"
 msgstr ""
 
 msgid "Start channel"
 msgstr ""
 
-msgid "Stop channel"
+msgid "Stop the remote access channel?"
 msgstr ""
 
-msgid "Stop the remote access channel?"
+msgid "Stop channel"
 msgstr ""
 
 msgid "Update the remote access component to manage services and local endpoints."
@@ -807,10 +309,28 @@ msgstr ""
 msgid "Service ID"
 msgstr ""
 
+msgid "LAN target"
+msgstr ""
+
+msgid "Allowed visitors"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Actions"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
 msgid "Authorization"
 msgstr ""
 
 msgid "Delete this published service?"
+msgstr ""
+
+msgid "Delete"
 msgstr ""
 
 msgid "No published services."
@@ -843,23 +363,311 @@ msgstr ""
 msgid "LAN IP address"
 msgstr ""
 
+msgid "Target port"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
 msgid "Local endpoint"
 msgstr ""
 
-msgid "Unknown"
+msgid "Listen address"
 msgstr ""
 
-msgid "Enabled"
+msgid "Client local port"
 msgstr ""
 
-msgid "Disabled"
+msgid "Forwarding and system integration settings for transparent proxy."
 msgstr ""
 
-msgid "Enable"
+msgid "Forwarding"
 msgstr ""
 
-msgid "Disable"
+msgid "Forwarding rules"
 msgstr ""
 
-msgid "Deduplication"
+msgid "Action failed"
+msgstr ""
+
+msgid "No firewall backend status."
+msgstr ""
+
+msgid "Applies or removes only Stargate-owned transparent proxy forwarding rules. Backend is selected automatically: nftables first, iptables fallback."
+msgstr ""
+
+msgid "Apply transparent forwarding"
+msgstr ""
+
+msgid "Clean Stargate forwarding"
+msgstr ""
+
+msgid "Remove forwarding? Managed traffic will no longer use the proxy."
+msgstr ""
+
+msgid "Transparent port"
+msgstr ""
+
+msgid "NetBird interface"
+msgstr ""
+
+msgid "Please select a file first."
+msgstr ""
+
+msgid "Operation completed."
+msgstr ""
+
+msgid "Maintain sing-box paths, future component upgrades, and Stargate backup restore."
+msgstr ""
+
+msgid "sing-box settings"
+msgstr ""
+
+msgid "Current version"
+msgstr ""
+
+msgid "not detected"
+msgstr ""
+
+msgid "Component upgrades"
+msgstr ""
+
+msgid "Replace sing-box with this file?"
+msgstr ""
+
+msgid "Upload upgrade"
+msgstr ""
+
+msgid "Rollback sing-box?"
+msgstr ""
+
+msgid "Rollback"
+msgstr ""
+
+msgid "Backup restore"
+msgstr ""
+
+msgid "Restore backup file"
+msgstr ""
+
+msgid "Create backup file"
+msgstr ""
+
+msgid "Download backup"
+msgstr ""
+
+msgid "Replace current configuration with this backup?"
+msgstr ""
+
+msgid "Restore backup"
+msgstr ""
+
+msgid "Restore default config"
+msgstr ""
+
+msgid "Reset Stargate config to defaults and stop the service?"
+msgstr ""
+
+msgid "Reset"
+msgstr ""
+
+msgid "Rollback generated config"
+msgstr ""
+
+msgid "Rollback generated configuration?"
+msgstr ""
+
+msgid "Recent Stargate and sing-box logs."
+msgstr ""
+
+msgid "Recent logs"
+msgstr ""
+
+msgid "No logs"
+msgstr ""
+
+msgid "Filtered logs"
+msgstr ""
+
+msgid "Raw logs"
+msgstr ""
+
+msgid "Clear Stargate and system logs?"
+msgstr ""
+
+msgid "Logs cleared"
+msgstr ""
+
+msgid "Clear logs"
+msgstr ""
+
+msgid "Active node"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Label"
+msgstr ""
+
+msgid "Port"
+msgstr ""
+
+msgid "Password"
+msgstr ""
+
+msgid "Allow insecure TLS"
+msgstr ""
+
+msgid "Inbound ports"
+msgstr ""
+
+msgid "Global default inbound and dedicated proxy inbounds. Dedicated ports can be bound to specific egress nodes for device-specific routing."
+msgstr ""
+
+msgid "SOCKS listen"
+msgstr ""
+
+msgid "SOCKS port"
+msgstr ""
+
+msgid "HTTP listen"
+msgstr ""
+
+msgid "HTTP port"
+msgstr ""
+
+msgid "SOCKS and HTTP ports cannot be the same."
+msgstr ""
+
+msgid "Dedicated inbound ports"
+msgstr ""
+
+msgid "Assign dedicated LAN SOCKS/HTTP ports to specific nodes for device-specific routing without exposing unused nodes. Listening on 0.0.0.0 exposes the port on every interface, so keep WAN input closed in the firewall."
+msgstr ""
+
+msgid "Bound node"
+msgstr ""
+
+msgid "Purpose"
+msgstr ""
+
+msgid "e.g. Living room TV / Workstation"
+msgstr ""
+
+msgid "Dedicated port"
+msgstr ""
+
+msgid "At least one port (SOCKS or HTTP) is required."
+msgstr ""
+
+msgid "Invalid port (1-65535)."
+msgstr ""
+
+msgid "Port conflicts with a reserved Stargate port."
+msgstr ""
+
+msgid "Port is already occupied by another node."
+msgstr ""
+
+msgid "Add and select a node"
+msgstr ""
+
+msgid "Dedicated proxy ports:"
+msgstr ""
+
+msgid "same as active node"
+msgstr ""
+
+msgid "Proxy connectivity"
+msgstr ""
+
+msgid "Check"
+msgstr ""
+
+msgid "Checking…"
+msgstr ""
+
+msgid "Connected"
+msgstr ""
+
+msgid "Baidu"
+msgstr ""
+
+msgid "Google"
+msgstr ""
+
+msgid "Enable Stargate"
+msgstr ""
+
+msgid "Traffic"
+msgstr ""
+
+msgid "LAN proxy"
+msgstr ""
+
+msgid "NetBird exit proxy"
+msgstr ""
+
+msgid "Enable Stargate first"
+msgstr ""
+
+msgid "Result"
+msgstr ""
+
+msgid "No result"
+msgstr ""
+
+msgid "Use Loyalsoldier clash-rules for domain rules and sing-box GeoIP rule-sets for IP CIDR routing; user overrides are only for exceptions."
+msgstr ""
+
+msgid "Blacklist: default direct, listed proxy domains use the node. Whitelist: default proxy, listed direct domains go direct."
+msgstr ""
+
+msgid "One domain per line. These domains always go direct and take priority over the base rules."
+msgstr ""
+
+msgid "One domain per line. These domains always use the node and take priority over the base rules."
+msgstr ""
+
+msgid "Optional. Base GeoIP-style CIDR rules already cover common direct IP ranges; add only exceptions."
+msgstr ""
+
+msgid "Optional. Base CIDR rules already cover common proxy IP ranges such as Telegram; add only exceptions."
+msgstr ""
+
+msgid "Rule files"
+msgstr ""
+
+msgid "Not updated"
+msgstr ""
+
+msgid "Rule update started. Refresh status in a moment."
+msgstr ""
+
+msgid "Update base rules"
+msgstr ""
+
+msgid "Rule status refreshed."
+msgstr ""
+
+msgid "Refresh status"
+msgstr ""
+
+msgid "Domain or IP"
+msgstr ""
+
+msgid "Domain or IP is required."
+msgstr ""
+
+msgid "Test policy"
+msgstr ""
+
+msgid "Reject LAN UDP/443 at the firewall so browsers and apps fall back from HTTP/3/QUIC to TCP/TLS. Re-apply forwarding after changing this option."
+msgstr ""
+
+msgid "Reject forwarded UDP to common STUN/TURN ports (3478-3481, 5349-5350, 19302-19309) on managed LAN/NetBird interfaces. Other ports and router-originated traffic are not blocked. Using an HTTP/SOCKS proxy for web requests does not guarantee that WebRTC uses a remote proxy exit. Re-apply forwarding after changing this option."
 msgstr ""

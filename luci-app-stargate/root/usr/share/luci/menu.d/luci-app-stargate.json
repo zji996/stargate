@@ -79,7 +79,7 @@
     "translate": "stargate",
     "order": 55,
     "action": {
-      "type": "cbi",
+      "type": "form",
       "path": "stargate/client/remote"
     }
   },

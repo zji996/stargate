@@ -147,18 +147,22 @@ return view.extend({
         ].join('')),
         E('div', { 'class': 'stargate-rule-action-row' }, [
           E('button', {
+            'type': 'button',
             'class': 'btn cbi-button cbi-button-apply',
             'click': ui.createHandlerFn(this, function(ev) {
               var container = ev.currentTarget.closest('.stargate-rule-actions');
-              return fs.exec_direct('/usr/share/stargate/stargate.sh', [ 'rules-update-start' ])
-                .then(function(text) {
+              return fs.exec('/usr/share/stargate/stargate.sh', [ 'rules-update-start' ])
+                .then(function(res) {
+                  if (!res || res.code !== 0)
+                    throw new Error((res && (res.stderr || res.stdout)) || _('Action failed'));
                   var old = container.querySelector('.stargate-rule-status');
-                  old.parentNode.replaceChild(statusView(text, _('Rule update started. Refresh status in a moment.')), old);
+                  old.parentNode.replaceChild(statusView(res.stdout, _('Rule update started. Refresh status in a moment.')), old);
                 })
-                .catch(function(err) { ui.addNotification(null, E('pre', {}, err.message), 'danger'); });
+                .catch(function(err) { ui.addNotification(null, E('pre', {}, (err && err.message) || _('Action failed')), 'danger'); });
             })
           }, [ _('Update base rules') ]),
           E('button', {
+            'type': 'button',
             'class': 'btn cbi-button',
             'click': ui.createHandlerFn(this, function(ev) {
               var container = ev.currentTarget.closest('.stargate-rule-actions');
@@ -166,7 +170,8 @@ return view.extend({
                 .then(function(text) {
                   var old = container.querySelector('.stargate-rule-status');
                   old.parentNode.replaceChild(statusView(text, _('Rule status refreshed.')), old);
-                });
+                })
+                .catch(function(err) { ui.addNotification(null, E('pre', {}, (err && err.message) || _('Action failed')), 'danger'); });
             })
           }, [ _('Refresh status') ])
         ]),
@@ -178,6 +183,7 @@ return view.extend({
             'placeholder': _('Domain or IP')
           }),
           E('button', {
+            'type': 'button',
             'class': 'btn cbi-button',
             'click': ui.createHandlerFn(this, function(ev) {
               var container = ev.currentTarget.closest('.stargate-rule-test');
@@ -188,13 +194,15 @@ return view.extend({
                 ui.addNotification(null, E('p', {}, _('Domain or IP is required.')), 'warning');
                 return;
               }
-              return fs.exec_direct('/usr/share/stargate/stargate.sh', [ 'rules-test', target ])
-                .then(function(text) {
+              return fs.exec('/usr/share/stargate/stargate.sh', [ 'rules-test', target ])
+                .then(function(res) {
+                  if (!res || res.code !== 0)
+                    throw new Error((res && (res.stderr || res.stdout)) || _('Action failed'));
                   if (old)
                     old.parentNode.removeChild(old);
-                  container.appendChild(ruleResultView(text));
+                  container.appendChild(ruleResultView(res.stdout));
                 })
-                .catch(function(err) { ui.addNotification(null, E('pre', {}, err.message), 'danger'); });
+                .catch(function(err) { ui.addNotification(null, E('pre', {}, (err && err.message) || _('Action failed')), 'danger'); });
             })
           }, [ _('Test policy') ])
         ])

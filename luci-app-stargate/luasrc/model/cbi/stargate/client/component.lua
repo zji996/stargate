@@ -6,6 +6,7 @@ local common = require "luci.model.stargate.common"
 
 local trim = common.trim
 local ui_text = common.ui_text
+local pc = common.pc
 
 m = Map("stargate", ui_text("Maintenance", "维护"))
 common.prepare_map(m)
@@ -57,27 +58,30 @@ singbox_bin.default = "/usr/bin/sing-box"
 current_version = s:option(DummyValue, "_current_version", ui_text("Current version", "当前版本"))
 current_version.rawhtml = true
 function current_version.cfgvalue()
-  local bin = trim(sys.exec("uci -q get stargate.global.singbox_bin 2>/dev/null || echo /usr/bin/sing-box"))
-  if bin == "" then
-    bin = "/usr/bin/sing-box"
-  end
-  local version = trim(sys.exec("'" .. bin:gsub("'", "'\\''") .. "' version 2>/dev/null | head -1"))
+  local bin = common.uci_get("stargate", "global", "singbox_bin", "/usr/bin/sing-box")
+  local version = trim(sys.exec(common.shellquote(bin) .. " version 2>/dev/null | head -1"))
   if version == "" then
     version = ui_text("not detected", "未检测到")
   end
   return '<span class="stargate-maint-version">' .. util.pcdata(version) .. '</span>'
 end
 
+local function upload_msg_attrs()
+  return ' data-msg-no-file="' .. pc(ui_text("Please select a file first.", "请先选择文件。")) .. '"' ..
+    ' data-msg-working="' .. pc(ui_text("Processing, please wait...", "正在处理，请稍候...")) .. '"' ..
+    ' data-msg-done="' .. pc(ui_text("Operation completed.", "操作完成")) .. '"' ..
+    ' data-msg-failed="' .. pc(ui_text("Operation failed", "操作失败")) .. '"'
+end
+
 upgrade_actions = s:option(DummyValue, "_upgrade_actions", ui_text("Component upgrades", "组件升级"))
 upgrade_actions.rawhtml = true
 function upgrade_actions.cfgvalue()
-  local base = dispatcher.build_url("admin", "services", "stargate", "component")
   local upgrade_url = dispatcher.build_url("admin", "services", "stargate", "singbox_upgrade")
   return table.concat({
     '<div class="stargate-inline-form">',
-    '<input type="file" id="stargate-binary" aria-label="' .. ui_text("sing-box binary", "sing-box 文件") .. '" />',
-    '<button class="cbi-button cbi-button-action" type="button" data-upload-url="' .. upgrade_url .. '" data-file="stargate-binary" data-file-field="binary" data-upload-action="upgrade" data-confirm="' .. ui_text("Replace sing-box with this file?", "使用此文件替换 sing-box？") .. '">' .. ui_text("Upload upgrade", "上传升级") .. '</button>',
-    '<button class="cbi-button" type="button" data-field="stargate_action" data-stargate-action="singbox-rollback" data-confirm="' .. ui_text("Rollback sing-box?", "回滚 sing-box？") .. '">' .. ui_text("Rollback", "执行回滚") .. '</button>',
+    '<input type="file" id="stargate-binary" aria-label="' .. pc(ui_text("sing-box binary", "sing-box 文件")) .. '" />',
+    '<button class="cbi-button cbi-button-action" type="button" data-upload-url="' .. pc(upgrade_url) .. '" data-file="stargate-binary" data-file-field="binary" data-upload-action="upgrade" data-confirm="' .. pc(ui_text("Replace sing-box with this file?", "使用此文件替换 sing-box？")) .. '"' .. upload_msg_attrs() .. '>' .. ui_text("Upload upgrade", "上传升级") .. '</button>',
+    '<button class="cbi-button" type="button" data-field="stargate_action" data-stargate-action="singbox-rollback" data-confirm="' .. pc(ui_text("Rollback sing-box?", "回滚 sing-box？")) .. '">' .. ui_text("Rollback", "执行回滚") .. '</button>',
     '</div>'
   }, "")
 end
@@ -88,7 +92,6 @@ backup.anonymous = true
 actions = backup:option(DummyValue, "_actions", "")
 actions.rawhtml = true
 function actions.cfgvalue()
-  local base = dispatcher.build_url("admin", "services", "stargate", "component")
   local download_url = dispatcher.build_url("admin", "services", "stargate", "backup_download")
   local restore_url = dispatcher.build_url("admin", "services", "stargate", "backup_restore")
 
@@ -101,19 +104,19 @@ function actions.cfgvalue()
     '<div class="stargate-maint-panel">',
     '<div class="stargate-maint-row">',
     '<div class="stargate-maint-label">' .. ui_text("Create backup file", "创建备份文件") .. '</div>',
-    '<div class="stargate-maint-control"><a class="cbi-button cbi-button-apply" href="' .. download_url .. '">' .. ui_text("Download backup", "下载备份") .. '</a></div>',
+    '<div class="stargate-maint-control"><a class="cbi-button cbi-button-apply" href="' .. pc(download_url) .. '">' .. ui_text("Download backup", "下载备份") .. '</a></div>',
     '</div>',
     '<div class="stargate-maint-row">',
     '<div class="stargate-maint-label">' .. ui_text("Restore backup file", "恢复备份文件") .. '</div>',
-    '<div class="stargate-maint-control"><input type="file" id="stargate-archive" aria-label="' .. ui_text("Backup archive", "备份文件") .. '" accept=".tar.gz,.tgz,application/gzip" /><button class="cbi-button cbi-button-action" type="button" data-upload-url="' .. restore_url .. '" data-file="stargate-archive" data-file-field="archive" data-upload-action="restore" data-confirm="' .. ui_text("Replace current configuration with this backup?", "使用此备份替换当前配置？") .. '">' .. ui_text("Restore backup", "恢复备份") .. '</button></div>',
+    '<div class="stargate-maint-control"><input type="file" id="stargate-archive" aria-label="' .. pc(ui_text("Backup archive", "备份文件")) .. '" accept=".tar.gz,.tgz,application/gzip" /><button class="cbi-button cbi-button-action" type="button" data-upload-url="' .. pc(restore_url) .. '" data-file="stargate-archive" data-file-field="archive" data-upload-action="restore" data-confirm="' .. pc(ui_text("Replace current configuration with this backup?", "使用此备份替换当前配置？")) .. '"' .. upload_msg_attrs() .. '>' .. ui_text("Restore backup", "恢复备份") .. '</button></div>',
     '</div>',
     '<div class="stargate-maint-row">',
     '<div class="stargate-maint-label">' .. ui_text("Restore default config", "恢复默认配置") .. '</div>',
-    '<div class="stargate-maint-control"><button class="cbi-button cbi-button-negative" type="button" data-field="stargate_action" data-stargate-action="reset-defaults" data-confirm="' .. ui_text("Reset Stargate config to defaults and stop the service?", "将 Stargate 配置恢复默认并停止服务？") .. '">' .. ui_text("Reset", "执行重置") .. '</button></div>',
+    '<div class="stargate-maint-control"><button class="cbi-button cbi-button-negative" type="button" data-field="stargate_action" data-stargate-action="reset-defaults" data-confirm="' .. pc(ui_text("Reset Stargate config to defaults and stop the service?", "将 Stargate 配置恢复默认并停止服务？")) .. '">' .. ui_text("Reset", "执行重置") .. '</button></div>',
     '</div>',
     '<div class="stargate-maint-row">',
     '<div class="stargate-maint-label">' .. ui_text("Rollback generated config", "回滚生成配置") .. '</div>',
-    '<div class="stargate-maint-control"><button class="cbi-button" type="button" data-field="stargate_action" data-stargate-action="rollback" data-confirm="' .. ui_text("Rollback generated configuration?", "回滚生成配置？") .. '">' .. ui_text("Rollback", "执行回滚") .. '</button></div>',
+    '<div class="stargate-maint-control"><button class="cbi-button" type="button" data-field="stargate_action" data-stargate-action="rollback" data-confirm="' .. pc(ui_text("Rollback generated configuration?", "回滚生成配置？")) .. '">' .. ui_text("Rollback", "执行回滚") .. '</button></div>',
     '</div>',
     '</div>'
   }, "\n")

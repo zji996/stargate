@@ -22,11 +22,15 @@ return view.extend({
     box.rawhtml = true;
     box.cfgvalue = function() {
       function reloadWith(cmd) {
-        return fs.exec_direct('/usr/share/stargate/stargate.sh', [ cmd ]).then(function(text) {
-          var pre = document.querySelector('.stargate-log-box');
-          if (pre)
-            pre.textContent = text || _('No logs');
-        });
+        return fs.exec_direct('/usr/share/stargate/stargate.sh', [ cmd ])
+          .then(function(text) {
+            var pre = document.querySelector('.stargate-log-box');
+            if (pre)
+              pre.textContent = text || _('No logs');
+          })
+          .catch(function(err) {
+            ui.addNotification(null, E('pre', {}, (err && err.message) || _('Action failed')), 'danger');
+          });
       }
 
       return E('div', {}, [
@@ -36,21 +40,32 @@ return view.extend({
         ].join('')),
         E('div', { 'class': 'stargate-log-actions' }, [
           E('button', {
+            'type': 'button',
             'class': 'btn cbi-button',
-            'click': function() { return reloadWith('logs'); }
+            'click': ui.createHandlerFn(this, function() { return reloadWith('logs'); })
           }, [ _('Filtered logs') ]),
           E('button', {
+            'type': 'button',
             'class': 'btn cbi-button',
-            'click': function() { return reloadWith('logs-raw'); }
+            'click': ui.createHandlerFn(this, function() { return reloadWith('logs-raw'); })
           }, [ _('Raw logs') ]),
           E('button', {
+            'type': 'button',
             'class': 'btn cbi-button cbi-button-reset',
-            'click': function() {
-              return fs.exec_direct('/usr/share/stargate/stargate.sh', [ 'logs-clear' ]).then(function(text) {
-                ui.addNotification(null, E('pre', {}, text || _('Logs cleared')));
-                return reloadWith('logs');
-              });
-            }
+            'click': ui.createHandlerFn(this, function() {
+              if (!window.confirm(_('Clear Stargate and system logs?')))
+                return;
+              return fs.exec('/usr/share/stargate/stargate.sh', [ 'logs-clear' ])
+                .then(function(res) {
+                  if (!res || res.code !== 0)
+                    throw new Error((res && (res.stderr || res.stdout)) || _('Action failed'));
+                  ui.addNotification(null, E('pre', {}, (res && res.stdout) || _('Logs cleared')));
+                  return reloadWith('logs');
+                })
+                .catch(function(err) {
+                  ui.addNotification(null, E('pre', {}, (err && err.message) || _('Action failed')), 'danger');
+                });
+            })
           }, [ _('Clear logs') ])
         ]),
         E('pre', { 'class': 'stargate-log-box' }, logs || _('No logs'))

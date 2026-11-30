@@ -1,9 +1,31 @@
 'use strict';
 'require view';
 'require form';
+'require fs';
+'require uci';
+
+function isValidPort(val) {
+  if (!val) return false;
+  if (!/^[1-9][0-9]*$/.test(val)) return false;
+  var num = parseInt(val, 10);
+  return num >= 1 && num <= 65535;
+}
 
 return view.extend({
-  render: function() {
+  load: function() {
+    return Promise.all([
+      uci.load('stargate'),
+      fs.exec_direct('/usr/share/stargate/stargate.sh', [ 'node-next-ports' ])
+        .then(function(out) {
+          var m = (out || '').trim().match(/^([0-9]+)\s+([0-9]+)$/);
+          return m ? { socks: m[1], http: m[2] } : { socks: '10818', http: '10819' };
+        })
+        .catch(function() { return { socks: '10818', http: '10819' }; })
+    ]);
+  },
+
+  render: function(data) {
+    var nextPorts = (data && data[1]) || { socks: '10818', http: '10819' };
     var m = new form.Map('stargate', _('Node'));
 
     m.description = _('Manage a small AnyTLS node list. Use a node to copy it into the active sing-box config.');
@@ -53,6 +75,14 @@ return view.extend({
     httpPort.datatype = 'port';
     httpPort.default = '10809';
 
+    httpPort.validate = function(section_id, value) {
+      var sv = (socksPort.formvalue(section_id) || '').trim();
+      var hv = (value || '').trim();
+      if (sv && hv && sv === hv)
+        return _('SOCKS and HTTP ports cannot be the same.');
+      return true;
+    };
+
     // Dedicated ports only. Nodes themselves are added, edited and removed
     // through the backend actions so validation stays in one place.
     var n = m.section(form.GridSection, 'node_item', _('Dedicated inbound ports'));
@@ -70,18 +100,71 @@ return view.extend({
 
     var nSocksPort = n.option(form.Value, 'socks_port', _('SOCKS port'));
     nSocksPort.datatype = 'port';
-    nSocksPort.placeholder = '10818';
+    nSocksPort.placeholder = nextPorts.socks;
     nSocksPort.depends('enable_port', '1');
 
     var nHttpPort = n.option(form.Value, 'http_port', _('HTTP port'));
     nHttpPort.datatype = 'port';
-    nHttpPort.placeholder = '10819';
+    nHttpPort.placeholder = nextPorts.http;
     nHttpPort.depends('enable_port', '1');
 
     var nListen = n.option(form.Value, 'listen', _('Listen address'));
     nListen.datatype = 'ipaddr';
     nListen.default = '0.0.0.0';
     nListen.depends('enable_port', '1');
+
+    function validateDedicatedPort(section_id, value, kind) {
+      if (nEnablePort.formvalue(section_id) !== '1')
+        return true;
+
+      var sv = (kind === 'socks' ? value : nSocksPort.formvalue(section_id) || '').trim();
+      var hv = (kind === 'http' ? value : nHttpPort.formvalue(section_id) || '').trim();
+      var current = (value || '').trim();
+
+      if (!sv && !hv)
+        return _('At least one port (SOCKS or HTTP) is required.');
+      if (!current)
+        return true;
+      if (!isValidPort(current))
+        return _('Invalid port (1-65535).');
+      if (sv && hv && sv === hv)
+        return _('SOCKS and HTTP ports cannot be the same.');
+
+      var mainSocks = (socksPort.formvalue('inbound') || uci.get('stargate', 'inbound', 'socks_port') || '10808').trim();
+      var mainHttp = (httpPort.formvalue('inbound') || uci.get('stargate', 'inbound', 'http_port') || '10809').trim();
+      var transPort = (uci.get('stargate', 'inbound', 'transparent_port') || '12345').trim();
+      var dnsPort = (uci.get('stargate', 'dns', 'hijack_port') || '1053').trim();
+
+      if (current === mainSocks || current === mainHttp || current === transPort || current === dnsPort)
+        return _('Port conflicts with a reserved Stargate port.');
+
+      var items = uci.sections('stargate', 'node_item') || [];
+      for (var idx = 0; idx < items.length; idx++) {
+        var other = items[idx];
+        var otherId = other['.name'];
+        if (otherId === section_id) continue;
+        var otherEnabled = nEnablePort.formvalue(otherId);
+        if (otherEnabled === null || otherEnabled === undefined)
+          otherEnabled = other.enable_port;
+        if (String(otherEnabled) !== '1') continue;
+        var otherSocks = (nSocksPort.formvalue(otherId) !== null && nSocksPort.formvalue(otherId) !== undefined)
+          ? String(nSocksPort.formvalue(otherId)).trim()
+          : String(other.socks_port || '').trim();
+        var otherHttp = (nHttpPort.formvalue(otherId) !== null && nHttpPort.formvalue(otherId) !== undefined)
+          ? String(nHttpPort.formvalue(otherId)).trim()
+          : String(other.http_port || '').trim();
+        if (current === otherSocks || current === otherHttp)
+          return _('Port is already occupied by another node.');
+      }
+      return true;
+    }
+
+    nSocksPort.validate = function(section_id, value) {
+      return validateDedicatedPort(section_id, value, 'socks');
+    };
+    nHttpPort.validate = function(section_id, value) {
+      return validateDedicatedPort(section_id, value, 'http');
+    };
 
     return m.render();
   }

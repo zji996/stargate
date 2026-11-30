@@ -1,4 +1,3 @@
-local sys = require "luci.sys"
 local util = require "luci.util"
 
 local M = {}
@@ -18,15 +17,90 @@ function M.action(name)
 end
 
 function M.trim(value)
-  return (value or ""):gsub("%s+$", "")
+  return tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", "")
+end
+
+local function is_zh_lang(value)
+  if type(value) ~= "string" or value == "" then return false end
+  local lower = value:lower():gsub("_", "-")
+  return lower == "zh" or lower:match("^zh%-") ~= nil
+end
+
+local function accept_language_prefers_zh(header)
+  if type(header) ~= "string" or header == "" then return false end
+  local best_q = -1
+  local best_zh = false
+  for part in header:gmatch("[^,]+") do
+    local tag, params = part:match("^%s*([^;%s]+)%s*(.*)$")
+    if tag and tag ~= "" then
+      local q = 1.0
+      local q_str = params and params:match(";%s*q=([0-9%.]+)")
+      if q_str then
+        q = tonumber(q_str) or 0
+      end
+      if q > best_q then
+        best_q = q
+        best_zh = is_zh_lang(tag)
+      end
+    end
+  end
+  return best_zh
+end
+
+local function request_is_zh()
+  local ok_disp, dispatcher = pcall(require, "luci.dispatcher")
+  local ctx = (ok_disp and type(dispatcher) == "table" and type(dispatcher.context) == "table")
+    and dispatcher.context or nil
+  if ctx and ctx._stargate_is_zh ~= nil then
+    return ctx._stargate_is_zh
+  end
+
+  local lang = ""
+  local ok_uci, uci_mod = pcall(require, "luci.model.uci")
+  if ok_uci and uci_mod and uci_mod.cursor then
+    local cursor = uci_mod.cursor()
+    if cursor then
+      lang = M.trim(cursor:get("luci", "main", "lang") or "")
+    end
+  end
+
+  local zh = false
+  if lang == "" or lang == "auto" then
+    local ok_http, http = pcall(require, "luci.http")
+    local accept = (ok_http and http and http.getenv) and (http.getenv("HTTP_ACCEPT_LANGUAGE") or "") or ""
+    zh = accept_language_prefers_zh(accept)
+  else
+    zh = is_zh_lang(lang)
+  end
+
+  if ctx then
+    ctx._stargate_is_zh = zh
+  end
+  return zh
 end
 
 function M.ui_text(en, zh)
-  local lang = M.trim(sys.exec("uci -q get luci.main.lang 2>/dev/null || echo auto"))
-  if lang == "zh_cn" or lang == "zh-cn" or lang == "zh" or lang == "auto" then
+  if request_is_zh() then
     return zh
   end
   return en
+end
+
+function M.uci_get(config, section, option, default)
+  local ok_uci, uci_mod = pcall(require, "luci.model.uci")
+  if ok_uci and uci_mod and uci_mod.cursor then
+    local cursor = uci_mod.cursor()
+    if cursor then
+      local value = cursor:get(config, section, option)
+      if value ~= nil then
+        value = M.trim(value)
+        if value ~= "" then
+          return value
+        end
+      end
+    end
+  end
+  return default or ""
 end
 
 function M.pc(value)

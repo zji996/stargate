@@ -22,11 +22,13 @@ return view.extend({
     panel.rawhtml = true;
     panel.cfgvalue = function() {
       var view = this;
-      function button(cmd, label, klass) {
+      function button(cmd, label, klass, confirmMsg) {
         return E('button', {
           'type': 'button',
           'class': 'btn cbi-button ' + (klass || ''),
           'click': ui.createHandlerFn(view, function() {
+            if (confirmMsg && !window.confirm(confirmMsg))
+              return;
             return fs.exec('/usr/share/stargate/stargate.sh', [ cmd ])
               .then(function(res) {
                 if (!res || res.code !== 0)
@@ -55,7 +57,7 @@ return view.extend({
           ]),
           E('div', { 'class': 'stargate-forwarding-actions' }, [
             button('firewall-apply', _('Apply transparent forwarding'), 'cbi-button-apply'),
-            button('firewall-clean', _('Clean Stargate forwarding'), '')
+            button('firewall-clean', _('Clean Stargate forwarding'), '', _('Remove forwarding? Managed traffic will no longer use the proxy.'))
           ])
         ])
       ]);

@@ -161,38 +161,65 @@ local function find(list, id)
   for _, item in ipairs(list or {}) do if item.id == id then return item end end
 end
 
+local function run_checked(cmd)
+  local output = sys.exec(cmd .. " 2>&1; printf '\\n__rc=%s' $?")
+  local rc = tonumber(output:match("__rc=(%d+)%s*$")) or 1
+  output = common.trim(output:gsub("\n?__rc=%d+%s*$", ""))
+  return rc == 0, output
+end
+
+local function error_summary(output)
+  if type(output) ~= "string" or output == "" then return nil end
+  local last_line
+  for line in output:gmatch("[^\r\n]+") do
+    local trimmed = common.trim(line)
+    if trimmed ~= "" then last_line = trimmed end
+  end
+  if not last_line then return nil end
+  last_line = last_line:gsub("stargate://enroll/[A-Za-z0-9_%-]+", "stargate://enroll/[redacted]")
+  if #last_line > 240 then last_line = last_line:sub(1, 240) .. "..." end
+  return last_line
+end
+
 local function enroll()
   local link = field("remote_link")
-  if #link > 131072 or not link:match("^stargate://enroll/[A-Za-z0-9_%-]+$") or not fs.access(bridge, "x") then return false end
+  if #link > 131072 or not link:match("^stargate://enroll/[A-Za-z0-9_%-]+$") or not fs.access(bridge, "x") then
+    return false, nil
+  end
   local temporary = common.trim(sys.exec("umask 077; mktemp -d /tmp/stargate-remote-enroll-XXXXXX"))
-  if not temporary:match("^/tmp/stargate%-remote%-enroll%-%w+$") then return false end
+  if not temporary:match("^/tmp/stargate%-remote%-enroll%-%w+$") then
+    return false, "failed to create temporary directory"
+  end
   local path = temporary .. "/link"
+  local detail = nil
   local ok, result = pcall(function()
     local handle = nixio.open(path, "w", 384)
     if not handle then return false end
     local wrote = handle:writeall(link)
     handle:close()
     if not wrote then return false end
-    return sys.call(quote(bridge) .. " enroll --link-file " .. quote(path)
+    local success, out = run_checked(quote(bridge) .. " enroll --link-file " .. quote(path)
       .. " --activate " .. (field("remote_activate") == "1" and "1" or "0")
-      .. " --import-proxy " .. (field("remote_import_proxy") == "1" and "1" or "0") .. " >/dev/null 2>&1") == 0
+      .. " --import-proxy " .. (field("remote_import_proxy") == "1" and "1" or "0"))
+    detail = out
+    return success
   end)
   fs.unlink(path)
   fs.rmdir(temporary)
-  return ok and result
+  return ok and result, detail
 end
 
 local status = read_status()
 local action = common.action("stargate_remote_action")
 local message
 if action then
-  local arguments, bridge_action, completed
+  local arguments, bridge_action, completed, detail
   if type(action) ~= "string" then
     message = translate("Invalid remote access parameters.")
   elseif fs.access("/var/lock/stargate-remote-install") then
     message = translate("Remote access update failed. Check the service status.")
   elseif action == "enroll" then
-    if status.state == "unenrolled" then completed = enroll() end
+    if status.state == "unenrolled" then completed, detail = enroll() end
   elseif status.state ~= "ready" then
     message = translate("Remote access is not ready.")
   elseif action == "start" or action == "stop" then
@@ -242,10 +269,16 @@ if action then
       end
     end
   end
-  if arguments then completed = sys.call(quote(binary) .. " " .. arguments .. " --dir " .. quote(directory) .. " >/dev/null 2>&1") == 0 end
-  if bridge_action then completed = sys.call(quote(bridge) .. " " .. bridge_action .. " >/dev/null 2>&1") == 0 end
+  if arguments then completed, detail = run_checked(quote(binary) .. " " .. arguments .. " --dir " .. quote(directory)) end
+  if bridge_action then completed, detail = run_checked(quote(bridge) .. " " .. bridge_action) end
   if completed ~= nil then
-    message = completed and translate("Remote access configuration updated.") or translate("Remote access update failed. Check the service status.")
+    if completed then
+      message = translate("Remote access configuration updated.")
+    else
+      local base_msg = translate("Remote access update failed. Check the service status.")
+      local summary = error_summary(detail)
+      message = summary and (base_msg .. " (" .. summary .. ")") or base_msg
+    end
     status = read_status()
   elseif not message then message = translate("Invalid remote access parameters.") end
 end

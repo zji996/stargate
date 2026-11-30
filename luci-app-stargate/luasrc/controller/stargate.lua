@@ -1,9 +1,9 @@
 module("luci.controller.stargate", package.seeall)
 
 local common = require "luci.model.stargate.common"
-local backup_tmp_prefix = "/tmp/stargate-backup-"
-local restore_upload = "/tmp/stargate-restore-upload.tar.gz"
-local singbox_upload = "/tmp/stargate-sing-box-upload"
+
+local MAX_RESTORE_BYTES = 16 * 1024 * 1024
+local MAX_SINGBOX_BYTES = 64 * 1024 * 1024
 
 function index()
   if not nixio.fs.access("/etc/config/stargate") then
@@ -20,7 +20,7 @@ function index()
   entry({"admin", "services", "stargate", "rules"}, cbi("stargate/client/rules"), _("Rules"), 40).leaf = true
   entry({"admin", "services", "stargate", "advanced"}, cbi("stargate/client/advanced"), _("Advanced"), 50).leaf = true
   entry({"admin", "services", "stargate", "dedup"}, form("stargate/client/dedup"), _("Deduplication"), 52).leaf = true
-  entry({"admin", "services", "stargate", "remote"}, cbi("stargate/client/remote"), _("Remote access"), 55).leaf = true
+  entry({"admin", "services", "stargate", "remote"}, form("stargate/client/remote"), _("Remote access"), 55).leaf = true
   entry({"admin", "services", "stargate", "component"}, cbi("stargate/client/component"), _("Maintenance"), 60).leaf = true
   entry({"admin", "services", "stargate", "logs"}, cbi("stargate/client/logs"), _("Logs"), 70).leaf = true
 
@@ -46,26 +46,51 @@ function index()
 end
 
 local shellquote = common.shellquote
+local trim = common.trim
+local uci_get = common.uci_get
 
 local function millis(value)
   local number = tonumber(value) or 0
   return math.floor(number * 1000 + 0.5)
 end
 
-local trim = common.trim
+local function urldecode(value)
+  if type(value) ~= "string" then return "" end
+  return (value:gsub("+", " "):gsub("%%(%x%x)", function(hex)
+    return string.char(tonumber(hex, 16))
+  end))
+end
 
-local function uci_get(config, section, option, default)
-  local sys = require "luci.sys"
-  local value = trim(sys.exec("uci -q get " .. shellquote(config .. "." .. section .. "." .. option) .. " 2>/dev/null"))
-  if value == "" then
-    return default or ""
+local function query_param(query, name)
+  if type(query) ~= "string" or query == "" then return nil end
+  for pair in query:gmatch("[^&]+") do
+    local k, v = pair:match("^([^=]+)=(.*)$")
+    if k and urldecode(k) == name then
+      return urldecode(v)
+    end
   end
-  return value
+  return nil
+end
+
+local function write_json(payload, status_code, status_msg)
+  local http = require "luci.http"
+  local jsonc = require "luci.jsonc"
+  if status_code then
+    http.status(status_code, status_msg or "")
+  end
+  http.prepare_content("application/json")
+  http.write(jsonc.stringify(payload))
+end
+
+local function format_proxy_host(host)
+  if host:find(":", 1, true) and not host:match("^%[.*%]$") then
+    return "[" .. host .. "]"
+  end
+  return host
 end
 
 function connect_status()
   local http = require "luci.http"
-  local jsonc = require "luci.jsonc"
   local sys = require "luci.sys"
 
   local target = http.formvalue("target") or http.formvalue("type")
@@ -117,8 +142,7 @@ function connect_status()
       result.mode = "stopped"
       result.mode_label = "Stargate is not running"
       result.message = "stargate service is not running"
-      http.prepare_content("application/json")
-      http.write(jsonc.stringify(result))
+      write_json(result)
       return
     end
 
@@ -127,7 +151,7 @@ function connect_status()
     if http_listen == "0.0.0.0" or http_listen == "::" or http_listen == "" then
       http_listen = "127.0.0.1"
     end
-    proxy_arg = "--proxy " .. shellquote("http://" .. http_listen .. ":" .. http_port)
+    proxy_arg = "--proxy " .. shellquote("http://" .. format_proxy_host(http_listen) .. ":" .. http_port)
 
     if transparent and firewall_active then
       proxy_label = "Stargate local proxy path (transparent forwarding active)"
@@ -176,13 +200,11 @@ function connect_status()
     end
   end
 
-  http.prepare_content("application/json")
-  http.write(jsonc.stringify(result))
+  write_json(result)
 end
 
 function rules_test()
   local http = require "luci.http"
-  local jsonc = require "luci.jsonc"
   local sys = require "luci.sys"
   local util = require "luci.util"
 
@@ -192,11 +214,10 @@ function rules_test()
   local rc = tonumber(output:match("__rc=(%d+)%s*$")) or 1
   output = output:gsub("\n?__rc=%d+%s*$", "")
 
-  http.prepare_content("application/json")
-  http.write(jsonc.stringify({
+  write_json({
     ok = (rc == 0),
     output = util.trim(output)
-  }))
+  })
 end
 
 function backup_download()
@@ -204,107 +225,181 @@ function backup_download()
   local fs = require "nixio.fs"
   local sys = require "luci.sys"
 
-  local file = backup_tmp_prefix .. os.date("%Y%m%d-%H%M%S") .. ".tar.gz"
-  local output = sys.exec("/usr/share/stargate/stargate.sh backup-create " .. shellquote(file) .. " 2>&1")
-  if not fs.access(file) then
+  local file = trim(sys.exec("umask 077; mktemp /tmp/stargate-backup-XXXXXX 2>/dev/null"))
+  if not file:match("^/tmp/stargate%-backup%-[A-Za-z0-9._%-]+$") then
     http.status(500, "Backup failed")
     http.prepare_content("text/plain")
-    http.write(output)
+    http.write("failed to allocate temporary backup file")
     return
   end
 
-  http.header("Content-Disposition", "attachment; filename=\"" .. file:match("([^/]+)$") .. "\"")
+  local raw = sys.exec("umask 077; /usr/share/stargate/stargate.sh backup-create " .. shellquote(file) .. " 2>&1; printf '\\n__rc=%s' $?")
+  local rc = tonumber(raw:match("__rc=(%d+)%s*$")) or 1
+  local output = trim(raw:gsub("\n?__rc=%d+%s*$", ""))
+
+  if rc ~= 0 or not fs.access(file) then
+    fs.unlink(file)
+    http.status(500, "Backup failed")
+    http.prepare_content("text/plain")
+    http.write(output ~= "" and output or "backup creation failed")
+    return
+  end
+
+  local filename = "stargate-backup-" .. os.date("%Y%m%d-%H%M%S") .. ".tar.gz"
+  http.header("Content-Disposition", 'attachment; filename="' .. filename .. '"')
   http.prepare_content("application/gzip")
+
   local fp = io.open(file, "rb")
   if fp then
-    while true do
-      local chunk = fp:read(4096)
-      if not chunk then
-        break
+    pcall(function()
+      while true do
+        local chunk = fp:read(4096)
+        if not chunk then
+          break
+        end
+        http.write(chunk)
       end
-      http.write(chunk)
-    end
-    fp:close()
+    end)
+    pcall(function() fp:close() end)
   end
   fs.unlink(file)
 end
 
-function backup_restore()
+local function handle_upload(expected_field, action_name, max_bytes, script_action)
   local http = require "luci.http"
+  local dispatcher = require "luci.dispatcher"
+  local fs = require "nixio.fs"
   local sys = require "luci.sys"
   local util = require "luci.util"
-  local jsonc = require "luci.jsonc"
 
-  local upload = restore_upload
+  if http.getenv("REQUEST_METHOD") ~= "POST" then
+    write_json({ ok = false, output = "method not allowed" }, 405, "Method Not Allowed")
+    return
+  end
+
+  local expected_token = dispatcher.context and dispatcher.context.authtoken
+  if type(expected_token) ~= "string" or expected_token == "" then
+    write_json({ ok = false, output = "invalid session token" }, 403, "Forbidden")
+    return
+  end
+
+  -- Pre-validate CSRF token from header or query string before registering
+  -- setfilehandler so unauthenticated requests cannot write to /tmp.
+  local pre_token = http.getenv("HTTP_X_CSRF_TOKEN")
+  if type(pre_token) ~= "string" or pre_token == "" then
+    pre_token = query_param(http.getenv("QUERY_STRING"), "token")
+  end
+  if pre_token ~= expected_token then
+    write_json({ ok = false, output = "invalid or missing CSRF token" }, 403, "Forbidden")
+    return
+  end
+
+  local upload = trim(sys.exec("umask 077; mktemp /tmp/stargate-upload-XXXXXX 2>/dev/null"))
+  if not upload:match("^/tmp/stargate%-upload%-[A-Za-z0-9._%-]+$") then
+    write_json({ ok = false, output = "failed to allocate temporary upload file" }, 500, "Internal Server Error")
+    return
+  end
+
   local fp
+  local bytes_written = 0
+  local too_large = false
+  local write_err = false
+  local uploaded = false
+
+  local function close_fp()
+    if fp then
+      pcall(function() fp:close() end)
+      fp = nil
+    end
+  end
 
   http.setfilehandler(function(meta, chunk, eof)
-    if meta and meta.name == "archive" then
-      if not fp then
-        fp = io.open(upload, "wb")
+    if meta and meta.name == expected_field then
+      if not too_large and not write_err then
+        if not fp then
+          fp = io.open(upload, "wb")
+          if not fp then
+            write_err = true
+          end
+        end
+        if chunk and #chunk > 0 and fp then
+          bytes_written = bytes_written + #chunk
+          if bytes_written > max_bytes then
+            too_large = true
+            close_fp()
+            fs.unlink(upload)
+          else
+            local ok_write = fp:write(chunk)
+            if not ok_write then
+              write_err = true
+              close_fp()
+              fs.unlink(upload)
+            else
+              uploaded = true
+            end
+          end
+        end
       end
-      if chunk and fp then
-        fp:write(chunk)
-      end
-      if eof and fp then
-        fp:close()
-        fp = nil
+      if eof then
+        close_fp()
       end
     end
   end)
 
-  local output = ""
   local ok = false
-  if common.action("restore") then
-    output = sys.exec("/usr/share/stargate/stargate.sh backup-restore " .. shellquote(upload) .. " 2>&1; printf '\\n__rc=%s' $?")
-    local rc = tonumber(output:match("__rc=(%d+)%s*$")) or 1
-    output = output:gsub("\n?__rc=%d+%s*$", "")
-    ok = (rc == 0)
-  else
-    output = "missing restore request"
-  end
-  os.remove(upload)
+  local output = ""
+  local status_code = nil
+  local status_msg = nil
 
-  http.prepare_content("application/json")
-  http.write(jsonc.stringify({ ok = ok, output = util.trim(output) }))
+  local call_ok, call_err = pcall(function()
+    local req_action = common.action(action_name)
+    close_fp()
+    if not req_action then
+      output = "missing " .. action_name .. " request"
+      status_code = 400
+      status_msg = "Bad Request"
+      return
+    end
+    if too_large then
+      output = "uploaded file exceeds maximum allowed size"
+      status_code = 413
+      status_msg = "Payload Too Large"
+      return
+    end
+    if write_err then
+      output = "failed to write uploaded file"
+      status_code = 500
+      status_msg = "Internal Server Error"
+      return
+    end
+    if not uploaded or bytes_written == 0 or not fs.access(upload) then
+      output = "empty or missing uploaded file"
+      status_code = 400
+      status_msg = "Bad Request"
+      return
+    end
+
+    local raw = sys.exec("/usr/share/stargate/stargate.sh " .. script_action .. " " .. shellquote(upload) .. " 2>&1; printf '\\n__rc=%s' $?")
+    local rc = tonumber(raw:match("__rc=(%d+)%s*$")) or 1
+    output = raw:gsub("\n?__rc=%d+%s*$", "")
+    ok = (rc == 0)
+  end)
+
+  close_fp()
+  fs.unlink(upload)
+
+  if not call_ok then
+    write_json({ ok = false, output = util.trim(tostring(call_err or "upload failed")) }, 500, "Internal Server Error")
+    return
+  end
+
+  write_json({ ok = ok, output = util.trim(output) }, status_code, status_msg)
+end
+
+function backup_restore()
+  handle_upload("archive", "restore", MAX_RESTORE_BYTES, "backup-restore")
 end
 
 function singbox_upgrade()
-  local http = require "luci.http"
-  local sys = require "luci.sys"
-  local util = require "luci.util"
-  local jsonc = require "luci.jsonc"
-
-  local upload = singbox_upload
-  local fp
-
-  http.setfilehandler(function(meta, chunk, eof)
-    if meta and meta.name == "binary" then
-      if not fp then
-        fp = io.open(upload, "wb")
-      end
-      if chunk and fp then
-        fp:write(chunk)
-      end
-      if eof and fp then
-        fp:close()
-        fp = nil
-      end
-    end
-  end)
-
-  local output = ""
-  local ok = false
-  if common.action("upgrade") then
-    output = sys.exec("/usr/share/stargate/stargate.sh singbox-upgrade " .. shellquote(upload) .. " 2>&1; printf '\\n__rc=%s' $?")
-    local rc = tonumber(output:match("__rc=(%d+)%s*$")) or 1
-    output = output:gsub("\n?__rc=%d+%s*$", "")
-    ok = (rc == 0)
-  else
-    output = "missing upgrade request"
-  end
-  os.remove(upload)
-
-  http.prepare_content("application/json")
-  http.write(jsonc.stringify({ ok = ok, output = util.trim(output) }))
+  handle_upload("binary", "upgrade", MAX_SINGBOX_BYTES, "singbox-upgrade")
 end

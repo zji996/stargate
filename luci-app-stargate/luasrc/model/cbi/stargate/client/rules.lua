@@ -44,16 +44,12 @@ common.prepare_map(m)
 m.description = ui_text("Use Loyalsoldier clash-rules for domain rules and sing-box GeoIP rule-sets for IP CIDR routing; user overrides are only for exceptions.", "域名规则使用 Loyalsoldier clash-rules，IP 分流使用 sing-box GeoIP rule-set；用户规则只用于少量例外覆盖。")
 
 local message = nil
-local test_output = nil
-local test_target = trim(http.formvalue("stargate_rules_target") or "")
 local action = common.action("stargate_rules_action")
 if action == "update" then
   sys.exec("/usr/share/stargate/stargate.sh rules-update-start >/dev/null 2>&1")
   message = ui_text("Rule update started. Refresh status in a moment.", "规则更新已开始，稍后刷新状态查看结果。")
 elseif action == "status" then
   message = ui_text("Rule status refreshed.", "规则状态已刷新。")
-elseif action == "test" and test_target ~= "" then
-  test_output = sys.exec("/usr/share/stargate/stargate.sh rules-test " .. util.shellquote(test_target) .. " 2>&1")
 end
 
 s = m:section(NamedSection, "rules", "rules", translate("Rule policy"))
@@ -140,13 +136,12 @@ function actions.cfgvalue()
     '<div class="stargate-rule-actions">',
     '<div class="stargate-rule-action-row">',
     '<button class="cbi-button cbi-button-apply" type="button" data-field="stargate_rules_action" data-stargate-action="update">' .. ui_text("Update base rules", "更新基础规则") .. '</button>',
-    '<input class="cbi-button" type="button" value="' .. ui_text("Refresh status", "刷新状态") .. '" onclick="location.href=\'' .. base .. '?stargate_rules_action=status\'" />',
+    '<button class="cbi-button" type="button" data-field="stargate_rules_action" data-stargate-action="status">' .. ui_text("Refresh status", "刷新状态") .. '</button>',
     '</div>',
     '<div class="stargate-rule-status">' .. rule_status_html(message) .. '</div>',
     '<div class="stargate-rule-test">',
-    '<input id="stargate-rules-target" class="cbi-input-text" type="text" value="' .. common.pc(test_target) .. '" placeholder="' .. ui_text("Domain or IP", "域名或 IP") .. '" />',
+    '<input id="stargate-rules-target" class="cbi-input-text" type="text" value="" placeholder="' .. ui_text("Domain or IP", "域名或 IP") .. '" />',
     '<input class="cbi-button" type="button" value="' .. ui_text("Test policy", "测试策略") .. '" onclick="stargateRulesTestPolicy()" />',
-    rule_test_html(test_output),
     '</div>',
     '</div>',
     '<script type="text/javascript">',
