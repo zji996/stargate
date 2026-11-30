@@ -2,6 +2,11 @@
 /build/
 /tmp/
 /.local/
+/.rpi/
+/.kilo/
+node_modules/
+__pycache__/
+*.pyc
 /*.tar.gz
 /*.zip
 /*.ipk
