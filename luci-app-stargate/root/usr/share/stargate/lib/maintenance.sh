@@ -360,7 +360,7 @@ config safety 'safety'
 EOF
   )
   chmod 0600 /etc/config/stargate 2>/dev/null || true
-  rm -f /etc/stargate/config.json.next /etc/stargate/xray.json /etc/stargate/xray.json.next
+  rm -f /etc/stargate/config.json.next /etc/stargate/xray.json /etc/stargate/xray.next.json /etc/stargate/xray.json.next
   uci_commit || true
   echo "default Stargate config restored; service stopped"
 }

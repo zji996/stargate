@@ -685,7 +685,7 @@ if apply_config >/dev/null 2>&1; then
 fi
 grep -Fq '"sentinel":"sb-keep"' "$config_file" || exit 1
 grep -Fq '"sentinel":"xr-keep"' "$work_dir/xray.json" || exit 1
-[ ! -e "$work_dir/xray.json.next" ] || exit 1
+[ ! -e "$work_dir/xray.next.json" ] || exit 1
 rm -f "$FAKE_XRAY_FAIL_TEST"
 
 # start_local_proxy must start stargate-xray BEFORE stargate.

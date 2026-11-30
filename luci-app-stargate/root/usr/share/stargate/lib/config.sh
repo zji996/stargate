@@ -940,7 +940,7 @@ generate_config() {
   lan_domain_match="$(write_lan_domain_match)" || return 1
 
   xray_config_file="${xray_config_file:-$work_dir/xray.json}"
-  xray_next_file="${xray_next_file:-$xray_config_file.next}"
+  xray_next_file="${xray_next_file:-${xray_config_file%.json}.next.json}"
   xray_backup_file="${xray_backup_file:-$xray_config_file.bak}"
   allocate_xray_bridge_ports || return 1
 
@@ -1076,7 +1076,7 @@ check_next() {
     return 1
   }
   "$singbox_bin" check -c "$next_file" || return 1
-  _cn_xray_next="${xray_next_file:-$work_dir/xray.json.next}"
+  _cn_xray_next="${xray_next_file:-$work_dir/xray.next.json}"
   if [ "${xray_required:-0}" = "1" ] || [ -f "$_cn_xray_next" ]; then
     _cn_xray_bin="${XRAY_BIN:-${xray_bin:-/usr/bin/xray}}"
     [ -x "$_cn_xray_bin" ] || {
@@ -1096,7 +1096,7 @@ apply_config() {
   generated="$(generate_config)" || return 1
   next_file="$generated"
   xray_config_file="${xray_config_file:-$work_dir/xray.json}"
-  xray_next_file="${xray_next_file:-$xray_config_file.next}"
+  xray_next_file="${xray_next_file:-${xray_config_file%.json}.next.json}"
   xray_backup_file="${xray_backup_file:-$xray_config_file.bak}"
   check_next || {
     rm -f "$next_file" "$xray_next_file"

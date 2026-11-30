@@ -121,7 +121,7 @@ restore_previous_runtime() {
   if [ -n "${old_xray_config_snapshot:-}" ] && [ -f "$old_xray_config_snapshot" ]; then
     cp -p "$old_xray_config_snapshot" "$_rpr_xray_cfg" 2>/dev/null || true
   else
-    rm -f "$_rpr_xray_cfg" "$_rpr_xray_cfg.next"
+    rm -f "$_rpr_xray_cfg" "${_rpr_xray_cfg%.json}.next.json" "$_rpr_xray_cfg.next"
   fi
   if [ -x "$xray_init" ]; then
     if [ "${old_xray_enabled:-0}" = "1" ]; then

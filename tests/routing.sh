@@ -320,7 +320,7 @@ fi
 # Native VLESS outbounds (TCP+Reality+Vision, WS+TLS, gRPC, HTTP, HTTPUpgrade).
 vless_native_json="$(vless_aux_case=1 generate_config)"
 cp "$vless_native_json" "$test_dir/vless-native.json"
-[ ! -f "$test_dir/xray.json.next" ] || { echo "unexpected xray.json.next for native VLESS" >&2; exit 1; }
+[ ! -f "$test_dir/xray.next.json" ] || { echo "unexpected xray.next.json for native VLESS" >&2; exit 1; }
 
 # VLESS aux-node deduplication: identical VLESS reuses anytls-out, different pbk gets its own outbound.
 vless_dup_same="$(
@@ -360,6 +360,6 @@ grep -Fq "xhttp_extra" "$test_dir/xhttp-bad.err"
 # Valid VLESS + XHTTP dedicated port (note: node_xhttp uses 10890/10891 so bridge port skips to 10892!).
 xhttp_cfg="$(XRAY_BIN="$fake_xray" xhttp_aux_case=1 generate_config)"
 cp "$xhttp_cfg" "$test_dir/vless-xhttp-sb.json"
-cp "$test_dir/xray.json.next" "$test_dir/vless-xhttp-xray.json"
+cp "$test_dir/xray.next.json" "$test_dir/vless-xhttp-xray.json"
 
 python3 "$repo_dir/tests/routing.py" "$test_dir"

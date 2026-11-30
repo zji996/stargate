@@ -628,7 +628,7 @@ load_config() {
   next_file="$config_file.next"
   backup_file="$config_file.bak"
   xray_config_file="$work_dir/xray.json"
-  xray_next_file="$xray_config_file.next"
+  xray_next_file="${xray_config_file%.json}.next.json"
   xray_backup_file="$xray_config_file.bak"
   singbox_bin="$(uci_get global singbox_bin "$singbox_bin")"
   if [ -n "${XRAY_BIN:-}" ]; then
