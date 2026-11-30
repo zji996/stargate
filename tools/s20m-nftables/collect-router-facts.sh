@@ -8,7 +8,7 @@ if [ -z "$target" ]; then
   exit 2
 fi
 
-ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$target" 'sh -s' <<'REMOTE'
+ssh -o StrictHostKeyChecking=accept-new "$target" 'sh -s' <<'REMOTE'
 set -eu
 
 echo "=== openwrt_release ==="
@@ -20,12 +20,23 @@ ubus call system board 2>/dev/null || true
 echo "=== kernel ==="
 uname -a
 
-echo "=== opkg feeds ==="
-sed -n '1,160p' /etc/opkg/distfeeds.conf 2>/dev/null || true
-sed -n '1,160p' /etc/opkg/customfeeds.conf 2>/dev/null || true
+echo "=== package feeds ==="
+if [ -d /etc/apk ]; then
+  sed -n '1,160p' /etc/apk/repositories /etc/apk/repositories.d/* 2>/dev/null || true
+fi
+if [ -d /etc/opkg ]; then
+  sed -n '1,160p' /etc/opkg/distfeeds.conf 2>/dev/null || true
+  sed -n '1,160p' /etc/opkg/customfeeds.conf 2>/dev/null || true
+fi
 
 echo "=== installed firewall packages ==="
-opkg list-installed 2>/dev/null | grep -E '^(firewall|firewall4|nft|iptables|ip6tables|kmod-nft|kmod-nf-|dnsmasq|ucode)' | sort || true
+if command -v apk >/dev/null 2>&1; then
+  apk list --installed 2>/dev/null | grep -E '^(firewall|firewall4|nft|iptables|ip6tables|kmod-nft|kmod-nf-|dnsmasq|ucode)' | sort || true
+elif command -v opkg >/dev/null 2>&1; then
+  opkg list-installed 2>/dev/null | grep -E '^(firewall|firewall4|nft|iptables|ip6tables|kmod-nft|kmod-nf-|dnsmasq|ucode)' | sort || true
+else
+  echo "missing: neither apk nor opkg found"
+fi
 
 echo "=== nft module files ==="
 find "/lib/modules/$(uname -r)" -maxdepth 1 -type f \( -name '*nft*' -o -name 'nf_tables*' -o -name 'nft_*' \) -print 2>/dev/null | sort || true

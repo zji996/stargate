@@ -112,6 +112,12 @@ const {pathToFileURL}=require('url');
    assert(await page.locator('#modal-error').innerText(),'invalid import accepted: '+link);
    assert.strictEqual(await page.locator('#node-rows tr').count(),nodeCount);
   }
+  // Fixing an invalid link and clicking preview must clear the previous error, and UTF-8 Base64URL must decode.
+  const utf8Enroll='stargate://enroll/'+Buffer.from(JSON.stringify({preview:true,schema:2,device:'我的 Mac 预览'}),'utf8').toString('base64url');
+  await page.locator('#import-link').fill(utf8Enroll);
+  await page.locator('#modal-submit').click();
+  assert.strictEqual(await page.locator('#modal-error').innerText(),'','stale modal error was not cleared on preview');
+  assert.strictEqual(await page.locator('#modal-submit').textContent(),'确认导入');
   await page.keyboard.press('Escape');
   await nav('remote');
   await page.locator('[data-remote-tab="bindings"]').focus();
@@ -121,6 +127,9 @@ const {pathToFileURL}=require('url');
   await page.locator('[data-action="add-binding"]').click();
   assert.strictEqual(await page.locator('#binding-port').inputValue(),'13389');
   await page.locator('#binding-name').fill('Temporary entry');
+  await page.locator('#modal-submit').click();
+  await page.locator('[data-action="rdp:1"]').click();
+  assert.strictEqual(await page.locator('#modal-title').innerText(),'连接 Temporary entry');
   await page.locator('#modal-submit').click();
   await nav('connections');
   assert((await page.locator('#connection-rows').innerText()).includes('127.0.0.1:13391'));

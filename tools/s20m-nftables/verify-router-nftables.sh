@@ -8,10 +8,12 @@ if [ -z "$target" ]; then
   exit 2
 fi
 
-ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$target" 'sh -s' <<'REMOTE'
+ssh -o StrictHostKeyChecking=accept-new "$target" 'sh -s' <<'REMOTE'
 set -eu
 
 fail=0
+tmp_ruleset=$(mktemp /tmp/stargate-nft-ruleset.XXXXXX)
+trap 'rm -f "$tmp_ruleset"' EXIT
 
 check_cmd() {
   if command -v "$1" >/dev/null 2>&1; then
@@ -23,10 +25,22 @@ check_cmd() {
 }
 
 check_pkg() {
-  if opkg list-installed "$1" 2>/dev/null | grep -q "^$1 - "; then
-    echo "ok: package $1"
+  if command -v apk >/dev/null 2>&1; then
+    if apk info -e "$1" >/dev/null 2>&1 || apk list --installed 2>/dev/null | grep -Eq "^$1-[0-9]"; then
+      echo "ok: package $1"
+    else
+      echo "missing: package $1"
+      fail=1
+    fi
+  elif command -v opkg >/dev/null 2>&1; then
+    if opkg list-installed "$1" 2>/dev/null | grep -q "^$1 - "; then
+      echo "ok: package $1"
+    else
+      echo "missing: package $1"
+      fail=1
+    fi
   else
-    echo "missing: package $1"
+    echo "missing: package manager (apk/opkg) for $1"
     fail=1
   fi
 }
@@ -66,8 +80,8 @@ else
 fi
 
 echo "=== nft ruleset smoke test ==="
-if nft list ruleset >/tmp/stargate-nft-ruleset.txt; then
-  sed -n '1,80p' /tmp/stargate-nft-ruleset.txt
+if nft list ruleset >"$tmp_ruleset"; then
+  sed -n '1,80p' "$tmp_ruleset"
 else
   echo "failed: nft list ruleset"
   fail=1

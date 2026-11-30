@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 src=${1:-}
 
 if [ -z "$src" ] || [ ! -d "$src" ]; then
@@ -8,7 +9,7 @@ if [ -z "$src" ] || [ ! -d "$src" ]; then
   exit 2
 fi
 
-root=$(cd "$src" && pwd)
+root=$(CDPATH='' cd -- "$src" && pwd)
 dts_dir="$root/target/linux/mediatek/dts-ext"
 image_mk="$root/target/linux/mediatek/image/filogic-ext.mk"
 base_files="$root/files"
@@ -22,8 +23,8 @@ base_files="$root/files"
   exit 1
 }
 
-cp tools/s20m-nftables/mt7986a-clx-s20l.dts "$dts_dir/mt7986a-clx-s20l.dts"
-cp tools/s20m-nftables/mt7986a-chuliuxiang-s20m.dts "$dts_dir/mt7986a-chuliuxiang-s20m.dts"
+cp "$script_dir/mt7986a-clx-s20l.dts" "$dts_dir/mt7986a-clx-s20l.dts"
+cp "$script_dir/mt7986a-chuliuxiang-s20m.dts" "$dts_dir/mt7986a-chuliuxiang-s20m.dts"
 
 if ! grep -q '^define Device/clx_s20l$' "$image_mk"; then
   cat >>"$image_mk" <<'EOF'
@@ -57,33 +58,59 @@ EOF
 fi
 
 mkdir -p "$base_files/etc/uci-defaults"
-cp tools/s20m-nftables/files-uci-disable-wireless "$base_files/etc/uci-defaults/99-s20m-disable-wireless"
+cp "$script_dir/files-uci-disable-wireless" "$base_files/etc/uci-defaults/99-s20m-disable-wireless"
 chmod +x "$base_files/etc/uci-defaults/99-s20m-disable-wireless"
 
-if [ -f "$root/.config" ]; then
-  sed -i \
-    -e '/^CONFIG_TARGET_mediatek_filogic_DEVICE_/d' \
-    -e '/^# CONFIG_TARGET_mediatek_filogic_DEVICE_/d' \
-    -e '/^CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_/d' \
-    -e '/^# CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_/d' \
-    -e '/^CONFIG_DEFAULT_kmod-crypto-hw-safexcel=/d' \
-    -e '/^# CONFIG_DEFAULT_kmod-crypto-hw-safexcel is not set/d' \
-    -e '/^CONFIG_PACKAGE_kmod-crypto-hw-safexcel=/d' \
-    -e '/^# CONFIG_PACKAGE_kmod-crypto-hw-safexcel is not set/d' \
-    -e '/^CONFIG_PACKAGE_kmod-phy-airoha-en8811h=/d' \
-    -e '/^# CONFIG_PACKAGE_kmod-phy-airoha-en8811h is not set/d' \
-    -e '/^CONFIG_PACKAGE_airoha-en8811h-firmware=/d' \
-    -e '/^# CONFIG_PACKAGE_airoha-en8811h-firmware is not set/d' \
-    -e '/^CONFIG_PACKAGE_eip197-mini-firmware=/d' \
-    -e '/^# CONFIG_PACKAGE_eip197-mini-firmware is not set/d' \
-    "$root/.config"
-fi
+tmp_frag=$(mktemp "$root/.config.s20m.frag.XXXXXX")
+tmp_cfg=$(mktemp "$root/.config.s20m.next.XXXXXX")
+trap 'rm -f "$tmp_frag" "$tmp_cfg"' EXIT
 
 cat \
-  tools/s20m-nftables/openwrt-nftables.config \
-  tools/s20m-nftables/s20m-no-wifi.config \
-  tools/s20m-nftables/s20m-lean.config \
-  >> "$root/.config"
+  "$script_dir/openwrt-nftables.config" \
+  "$script_dir/s20m-no-wifi.config" \
+  "$script_dir/s20m-lean.config" \
+  >"$tmp_frag"
+
+if [ -f "$root/.config" ]; then
+  awk '
+    NR == FNR {
+      if ($0 ~ /^CONFIG_[A-Za-z0-9_-]+=/) {
+        k = $0; sub(/=.*/, "", k); keys[k] = 1
+      } else if ($0 ~ /^# CONFIG_[A-Za-z0-9_-]+ is not set$/) {
+        k = $0; sub(/^# /, "", k); sub(/ is not set$/, "", k); keys[k] = 1
+      }
+      next
+    }
+    $0 == "# >>> stargate s20m-nftables >>>" { in_block = 1; next }
+    $0 == "# <<< stargate s20m-nftables <<<" { in_block = 0; next }
+    in_block { next }
+    /^CONFIG_TARGET_mediatek_filogic_DEVICE_/ { next }
+    /^# CONFIG_TARGET_mediatek_filogic_DEVICE_/ { next }
+    /^CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_/ { next }
+    /^# CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_/ { next }
+    {
+      k = ""
+      if ($0 ~ /^CONFIG_[A-Za-z0-9_-]+=/) {
+        k = $0; sub(/=.*/, "", k)
+      } else if ($0 ~ /^# CONFIG_[A-Za-z0-9_-]+ is not set$/) {
+        k = $0; sub(/^# /, "", k); sub(/ is not set$/, "", k)
+      }
+      if (k != "" && (k in keys)) next
+      print
+    }
+  ' "$tmp_frag" "$root/.config" >"$tmp_cfg"
+else
+  : >"$tmp_cfg"
+fi
+
+{
+  printf '# >>> stargate s20m-nftables >>>\n'
+  cat "$tmp_frag"
+  printf '# <<< stargate s20m-nftables <<<\n'
+} >>"$tmp_cfg"
+
+mv -f "$tmp_cfg" "$root/.config"
+rm -f "$tmp_frag"
 
 echo "applied S20L/S20M profile and config fragments to: $root"
 echo "next:"
