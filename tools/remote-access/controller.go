@@ -141,7 +141,7 @@ func ServerInit(args []string) error {
 	if err := os.Chmod(absolute, 0700); err != nil {
 		return err
 	}
-	cert, key, err := controllerCertificate()
+	cert, key, err := controllerCertificate(*listen)
 	if err != nil {
 		return err
 	}
@@ -197,15 +197,32 @@ func PrepareServer(args []string) error {
 	return atomicJSON(filepath.Join(*dir, "frps.json"), frpsConfig(*dir, c.state))
 }
 
-func controllerCertificate() ([]byte, []byte, error) {
+func controllerCertificate(listen string) ([]byte, []byte, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, err
 	}
-	limit := new(big.Int).Lsh(big.NewInt(1), 128)
+	// RFC 5280 requires a positive serial number (1 .. 2^128-1).
+	limit := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 128), big.NewInt(1))
 	serial, err := rand.Int(rand.Reader, limit)
 	if err != nil {
 		return nil, nil, err
+	}
+	serial.Add(serial, big.NewInt(1))
+	ips := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}
+	if host, _, err := net.SplitHostPort(listen); err == nil {
+		if ip := net.ParseIP(host); ip != nil {
+			present := false
+			for _, existing := range ips {
+				if existing.Equal(ip) {
+					present = true
+					break
+				}
+			}
+			if !present {
+				ips = append(ips, ip)
+			}
+		}
 	}
 	now := time.Now()
 	template := x509.Certificate{
@@ -214,7 +231,7 @@ func controllerCertificate() ([]byte, []byte, error) {
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true, IsCA: true,
-		IPAddresses: []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")},
+		IPAddresses: ips,
 		DNSNames:    []string{"localhost"},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
@@ -400,11 +417,16 @@ func bearer(r *http.Request) string {
 }
 
 // A candidate is committed to disk before it becomes visible to other requests.
-func (c *controller) candidate() serverState {
-	b, _ := json.Marshal(c.state)
+func (c *controller) candidate() (serverState, error) {
+	b, err := json.Marshal(c.state)
+	if err != nil {
+		return serverState{}, err
+	}
 	var next serverState
-	json.Unmarshal(b, &next)
-	return next
+	if err := json.Unmarshal(b, &next); err != nil {
+		return serverState{}, err
+	}
+	return next, nil
 }
 
 func (c *controller) commit(next serverState) error {
@@ -430,9 +452,6 @@ func (c *controller) controlHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		if !c.ensureCanonical(w) {
-			return
-		}
 		if r.URL.Path == "/health" && r.Method == http.MethodGet {
 			jsonResponse(w, http.StatusOK, map[string]any{"schema": SchemaVersion, "ok": true})
 			return
@@ -441,7 +460,7 @@ func (c *controller) controlHandler() http.Handler {
 			c.enroll(w, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/v1/admin/") {
+		if strings.HasPrefix(r.URL.Path, "/v1/admin/") || strings.HasPrefix(r.URL.Path, "/v2/admin/") {
 			if !tokenEqual(bearer(r), c.state.AdminToken) {
 				apiError(w, http.StatusUnauthorized, "unauthorized")
 				return
@@ -483,7 +502,11 @@ func (c *controller) controlHandler() http.Handler {
 				apiError(w, http.StatusBadRequest, "invalid report")
 				return
 			}
-			next := c.candidate()
+			next, err := c.candidate()
+			if err != nil {
+				apiError(w, http.StatusInternalServerError, "failed to prepare report")
+				return
+			}
 			device.Report = report
 			device.LastSeen = c.now().Unix()
 			next.Devices[device.ID] = device
@@ -528,7 +551,11 @@ func (c *controller) enroll(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusConflict, "device already exists")
 		return
 	}
-	next := c.candidate()
+	next, err := c.candidate()
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, "failed to prepare enrollment")
+		return
+	}
 	caps := roleCapabilities(enrollment.Role)
 	if enrollment.Capabilities != nil {
 		caps = *enrollment.Capabilities
@@ -554,6 +581,10 @@ func (c *controller) adminAPI(w http.ResponseWriter, r *http.Request) {
 		c.saveMapping(w, r, nil)
 	case strings.HasPrefix(r.URL.Path, "/v1/admin/mapping/") && r.Method == http.MethodDelete:
 		c.deleteMapping(w, strings.TrimPrefix(r.URL.Path, "/v1/admin/mapping/"), nil)
+	case strings.HasPrefix(r.URL.Path, "/v2/admin/service/") && r.Method == http.MethodDelete:
+		c.adminDeleteService(w, strings.TrimPrefix(r.URL.Path, "/v2/admin/service/"))
+	case strings.HasPrefix(r.URL.Path, "/v2/admin/grant/") && r.Method == http.MethodDelete:
+		c.adminDeleteGrant(w, strings.TrimPrefix(r.URL.Path, "/v2/admin/grant/"))
 	case r.URL.Path == "/v1/admin/revoke" && r.Method == http.MethodPost:
 		c.revokeDevice(w, r)
 	case r.URL.Path == "/v1/admin/status" && r.Method == http.MethodGet:
@@ -606,7 +637,11 @@ func (c *controller) createEnrollment(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusConflict, "device already exists; use a new identifier")
 		return
 	}
-	next := c.candidate()
+	next, err := c.candidate()
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, "failed to prepare enrollment")
+		return
+	}
 	for token, enrollment := range next.Enrollments {
 		if enrollment.ExpiresAt <= c.now().Unix() || enrollment.DeviceID == req.DeviceID {
 			delete(next.Enrollments, token)
@@ -712,7 +747,11 @@ func (c *controller) saveMapping(w http.ResponseWriter, r *http.Request, actor *
 		apiError(w, http.StatusConflict, "per-device mapping capacity reached (128)")
 		return
 	}
-	next := c.candidate()
+	next, err := c.candidate()
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, "failed to prepare mapping")
+		return
+	}
 	if err := bridgeLegacyMapping(&next, mapping, old, exists); err != nil {
 		apiError(w, http.StatusConflict, err.Error())
 		return
@@ -765,7 +804,11 @@ func (c *controller) deleteMapping(w http.ResponseWriter, id string, actor *serv
 		apiError(w, http.StatusForbidden, "mapping belongs to another provider")
 		return
 	}
-	next := c.candidate()
+	next, err := c.candidate()
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, "failed to prepare mapping deletion")
+		return
+	}
 	delete(next.Mappings, id)
 	removeService(&next, serviceKey(mapping.Provider, mapping.ID))
 	next.Revision++
@@ -789,10 +832,34 @@ func (c *controller) revokeDevice(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusNotFound, "device not found")
 		return
 	}
-	next := c.candidate()
+	next, err := c.candidate()
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, "failed to prepare revocation")
+		return
+	}
+	oldCaps := deviceCapabilities(device)
+	noneCaps := Capabilities{}
 	device.Enabled = false
+	device.Capabilities = &noneCaps
+	device.Role = capabilityRole(noneCaps)
+	device.AllowedVisitors = nil
 	next.Devices[device.ID] = device
-	c.reduceDeviceAccess(&next, device.ID, deviceCapabilities(device), Capabilities{})
+	for otherID, other := range next.Devices {
+		if otherID == device.ID || len(other.AllowedVisitors) == 0 {
+			continue
+		}
+		filtered := []string{}
+		for _, visitor := range other.AllowedVisitors {
+			if visitor != device.ID {
+				filtered = append(filtered, visitor)
+			}
+		}
+		if len(filtered) != len(other.AllowedVisitors) {
+			other.AllowedVisitors = filtered
+			next.Devices[otherID] = other
+		}
+	}
+	c.reduceDeviceAccess(&next, device.ID, oldCaps, noneCaps)
 	for token, enrollment := range next.Enrollments {
 		if enrollment.DeviceID == device.ID {
 			delete(next.Enrollments, token)
@@ -823,6 +890,7 @@ func (c *controller) status(w http.ResponseWriter) {
 		LocalPort int      `json:"local_port"`
 		BindPort  int      `json:"bind_port"`
 		Visitors  []string `json:"visitors"`
+		Enabled   bool     `json:"enabled"`
 	}
 	devices := []deviceStatus{}
 	mappings := []mappingStatus{}
@@ -830,7 +898,11 @@ func (c *controller) status(w http.ResponseWriter) {
 		devices = append(devices, deviceStatus{d.ID, d.Role, d.Enabled, d.LastSeen, d.Report, deviceCapabilities(d), d.AllowedVisitors})
 	}
 	for _, m := range c.state.Mappings {
-		mappings = append(mappings, mappingStatus{m.ID, m.Provider, m.LocalIP, m.LocalPort, m.BindPort, m.Visitors})
+		enabled := true
+		if m.Enabled != nil {
+			enabled = *m.Enabled
+		}
+		mappings = append(mappings, mappingStatus{m.ID, m.Provider, m.LocalIP, m.LocalPort, m.BindPort, m.Visitors, enabled})
 	}
 	sort.Slice(devices, func(i, j int) bool { return devices[i].ID < devices[j].ID })
 	sort.Slice(mappings, func(i, j int) bool { return mappings[i].ID < mappings[j].ID })
@@ -865,9 +937,6 @@ func (c *controller) pluginHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		if !c.ensureCanonical(w) {
-			return
-		}
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() || r.URL.Path != c.state.PluginPath || r.Method != http.MethodPost {
 			apiError(w, http.StatusNotFound, "not found")
@@ -931,21 +1000,6 @@ func (c *controller) pluginHandler() http.Handler {
 	})
 }
 
-func (c *controller) mappingActive(mapping Mapping) bool {
-	return len(c.activeVisitors(mapping)) > 0
-}
-
-func (c *controller) activeVisitors(mapping Mapping) []string {
-	visitors := []string{}
-	for _, id := range mapping.Visitors {
-		visitor, ok := c.state.Devices[id]
-		if ok && visitor.Enabled && deviceCapabilities(visitor).Bind {
-			visitors = append(visitors, id)
-		}
-	}
-	return visitors
-}
-
 func sameIDs(actual, expected []string) bool {
 	if len(actual) != len(expected) {
 		return false
@@ -968,7 +1022,7 @@ func Admin(args []string) error {
 	}
 	rest := f.Args()
 	if len(rest) == 0 {
-		return errors.New("admin requires enrollment|mapping|delete|status|revoke")
+		return errors.New("admin requires enrollment|capabilities|mapping|delete|delete-service|delete-grant|status|revoke")
 	}
 	op := rest[0]
 	opFlags := newFlags("admin " + op)
@@ -977,6 +1031,7 @@ func Admin(args []string) error {
 	output := opFlags.String("output", "", "private enrollment link file")
 	file := opFlags.String("file", "", "mapping JSON file")
 	id := opFlags.String("id", "", "mapping identifier")
+	service := opFlags.String("service", "", "service key PROVIDER/ID")
 	ttl := opFlags.Int64("ttl", 3600, "enrollment validity seconds")
 	visitors := opFlags.String("visitors", "", "comma-separated provider visitor grants")
 	newSchema := opFlags.Int("new-schema", SchemaVersion, "enrollment link version 1 or 2")
@@ -1050,6 +1105,18 @@ func Admin(args []string) error {
 		}
 		method = http.MethodDelete
 		path = "/v1/admin/mapping/" + *id
+	case "delete-service":
+		if validateServiceKey(*service) != nil {
+			return errors.New("delete-service requires valid --service PROVIDER/ID")
+		}
+		method = http.MethodDelete
+		path = "/v2/admin/service/" + *service
+	case "delete-grant":
+		if validateServiceKey(*service) != nil || validateID(*device) != nil {
+			return errors.New("delete-grant requires valid --service PROVIDER/ID and --device VISITOR")
+		}
+		method = http.MethodDelete
+		path = "/v2/admin/grant/" + *service + "/" + *device
 	case "status":
 		method = http.MethodGet
 	case "revoke":

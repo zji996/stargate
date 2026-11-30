@@ -23,14 +23,24 @@ else
     [ ! -e "$path" ] || { echo "Existing unmanaged or incomplete component: $path" >&2; exit 1; }
   done
 fi
-sg_backup_files
 for service in controller frps; do
-  systemctl is-active "stargate-remote-$service" >"$backup/$service.active" 2>/dev/null || true
-  systemctl is-enabled "stargate-remote-$service" >"$backup/$service.enabled" 2>/dev/null || true
-  case "$(cat "$backup/$service.enabled")" in
+  active=$(systemctl is-active "stargate-remote-$service" 2>/dev/null || true)
+  enabled=$(systemctl is-enabled "stargate-remote-$service" 2>/dev/null || true)
+  case "$enabled" in
     enabled|enabled-runtime|disabled|'') ;;
     *) echo 'Masked or unsupported units must be resolved before installation.' >&2; exit 1 ;;
   esac
+  eval "sg_saved_${service}_active=\$active"
+  eval "sg_saved_${service}_enabled=\$enabled"
+done
+if [ "$upgrade" = 1 ]; then
+  sg_server_prestop=1
+  systemctl stop stargate-remote-frps stargate-remote-controller
+fi
+sg_backup_files
+for service in controller frps; do
+  eval "printf '%s\n' \"\$sg_saved_${service}_active\" >\"\$backup/$service.active\""
+  eval "printf '%s\n' \"\$sg_saved_${service}_enabled\" >\"\$backup/$service.enabled\""
 done
 sg_seal_backup
 sg_transaction_ready
@@ -43,7 +53,6 @@ if [ "$upgrade" = 0 ]; then
 fi
 /usr/local/lib/stargate-remote/stargate-remote.next check-server --dir /etc/stargate-remote
 /usr/local/lib/stargate-remote/frps.next verify -c /etc/stargate-remote/frps.json
-if [ "$upgrade" = 1 ]; then systemctl stop stargate-remote-frps stargate-remote-controller; fi
 /usr/local/lib/stargate-remote/stargate-remote.next prepare-server --dir /etc/stargate-remote
 /usr/local/lib/stargate-remote/frps.next verify -c /etc/stargate-remote/frps.json
 mv /usr/local/lib/stargate-remote/stargate-remote.next /usr/local/lib/stargate-remote/stargate-remote

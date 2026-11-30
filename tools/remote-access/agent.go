@@ -114,16 +114,26 @@ func (o agentOptions) validate() error {
 	return nil
 }
 
-func controlPort(raw string) (int, error) {
+func controlEndpoint(raw string) (string, int, error) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Hostname() != "127.0.0.1" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || u.RawPath != "" {
-		return 0, errors.New("controller URL must be https://127.0.0.1:PORT")
+	if err != nil {
+		return "", 0, errors.New("controller URL must be https://<loopback-ip>:PORT")
+	}
+	host := u.Hostname()
+	ip := net.ParseIP(host)
+	if u.Scheme != "https" || ip == nil || !ip.IsLoopback() || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || u.RawPath != "" {
+		return "", 0, errors.New("controller URL must be https://<loopback-ip>:PORT")
 	}
 	p, err := strconv.Atoi(u.Port())
 	if err != nil || p < 1 || p > 65535 {
-		return 0, errors.New("controller URL requires a valid explicit port")
+		return "", 0, errors.New("controller URL requires a valid explicit port")
 	}
-	return p, nil
+	return ip.String(), p, nil
+}
+
+func controlPort(raw string) (int, error) {
+	_, port, err := controlEndpoint(raw)
+	return port, err
 }
 
 func validateProfile(p Profile) error {
@@ -165,6 +175,10 @@ func (o agentOptions) client(certPEM string) (*http.Client, error) {
 }
 
 func agentRequest(client *http.Client, base, method, path, token string, body, result any) error {
+	return agentRequestContext(context.Background(), client, base, method, path, token, body, result)
+}
+
+func agentRequestContext(ctx context.Context, client *http.Client, base, method, path, token string, body, result any) error {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -173,7 +187,7 @@ func agentRequest(client *http.Client, base, method, path, token string, body, r
 		}
 		reader = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, strings.TrimRight(base, "/")+path, reader)
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(base, "/")+path, reader)
 	if err != nil {
 		return err
 	}
@@ -185,11 +199,23 @@ func agentRequest(client *http.Client, base, method, path, token string, body, r
 	}
 	res, err := client.Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return errors.New("controller connection or TLS verification failed")
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return &agentHTTPError{Status: res.StatusCode}
+		msg := ""
+		if raw, readErr := io.ReadAll(io.LimitReader(res.Body, 4096)); readErr == nil {
+			var payload struct {
+				Error string `json:"error"`
+			}
+			if json.Unmarshal(raw, &payload) == nil && payload.Error != "" {
+				msg = sanitizeErrorMessage(payload.Error, 200)
+			}
+		}
+		return &agentHTTPError{Status: res.StatusCode, Message: msg}
 	}
 	if result == nil {
 		_, err = io.Copy(io.Discard, io.LimitReader(res.Body, 4<<20))
@@ -206,6 +232,18 @@ func agentRequest(client *http.Client, base, method, path, token string, body, r
 }
 
 func (o agentOptions) transportConfig(n Node, control, frp int) map[string]any {
+	return o.transportConfigFor(n, "127.0.0.1", control, frp)
+}
+
+func (o agentOptions) transportConfigFor(n Node, controlHost string, control, frp int) map[string]any {
+	cidrs := []string{"127.0.0.1/32"}
+	if ip := net.ParseIP(controlHost); ip != nil && !ip.Equal(net.ParseIP("127.0.0.1")) {
+		if ip.To4() != nil {
+			cidrs = append(cidrs, ip.String()+"/32")
+		} else {
+			cidrs = append(cidrs, ip.String()+"/128")
+		}
+	}
 	return map[string]any{
 		"log": map[string]any{"level": "warn"},
 		"inbounds": []any{
@@ -216,15 +254,22 @@ func (o agentOptions) transportConfig(n Node, control, frp int) map[string]any {
 			map[string]any{"type": "anytls", "tag": "remote-anytls", "server": n.Server, "server_port": n.Port, "password": n.Password, "tls": map[string]any{"enabled": true, "server_name": n.ServerName, "insecure": n.Insecure}},
 			map[string]any{"type": "block", "tag": "remote-block"},
 		},
-		"route": map[string]any{"rules": []any{map[string]any{"inbound": []string{"remote-socks", "remote-http"}, "ip_cidr": []string{"127.0.0.1/32"}, "port": []int{control, frp}, "action": "route", "outbound": "remote-anytls"}}, "final": "remote-block"},
+		"route": map[string]any{"rules": []any{map[string]any{"inbound": []string{"remote-socks", "remote-http"}, "ip_cidr": cidrs, "port": []int{control, frp}, "action": "route", "outbound": "remote-anytls"}}, "final": "remote-block"},
 	}
 }
 
 func safeTool(program string, args ...string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	return safeToolContext(context.Background(), program, args...)
+}
+
+func safeToolContext(parent context.Context, program string, args ...string) error {
+	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 	defer cancel()
 	// Validation tools may print embedded credentials; expose only the operation and exit result.
 	if err := exec.CommandContext(ctx, program, args...).Run(); err != nil {
+		if parent.Err() != nil {
+			return parent.Err()
+		}
 		if ctx.Err() != nil {
 			return fmt.Errorf("%s operation timed out", filepath.Base(program))
 		}
@@ -234,49 +279,62 @@ func safeTool(program string, args ...string) error {
 }
 
 func (o agentOptions) lock() (func(), error) {
-	if o.dir == defaultRemoteDir && os.Getenv("STARGATE_REMOTE_LOCK_HELD") != "1" {
-		if _, err := os.Stat("/var/lock/stargate-remote-install"); err == nil {
-			return nil, errors.New("remote-access maintenance is active; retry after it finishes")
-		} else if !os.IsNotExist(err) {
-			return nil, err
-		}
-	}
 	if err := os.MkdirAll(o.dir, 0700); err != nil {
 		return nil, err
 	}
 	if err := os.Chmod(o.dir, 0700); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(o.dir, ".update-lock")
-	err := os.Mkdir(path, 0700)
-	if os.IsExist(err) {
-		if st, e := os.Stat(path); e == nil && time.Since(st.ModTime()) > 5*time.Minute {
-			_ = os.RemoveAll(path)
-			err = os.Mkdir(path, 0700)
-		}
-	}
+	unlock, err := acquireFileLock(filepath.Join(o.dir, ".update.lock"))
 	if err != nil {
-		return nil, errors.New("another configuration update is active; stale locks expire after five minutes")
-	}
-	if err = atomicJSON(filepath.Join(path, "owner.json"), map[string]any{"pid": os.Getpid(), "created_at": time.Now().UTC()}); err != nil {
-		_ = os.RemoveAll(path)
 		return nil, err
 	}
-	return func() { _ = os.RemoveAll(path) }, nil
+	if os.Getenv("STARGATE_REMOTE_LOCK_HELD") != "1" {
+		if o.dir == defaultRemoteDir {
+			if _, err := os.Stat("/var/lock/stargate-remote-install"); err == nil {
+				unlock()
+				return nil, errors.New("remote-access maintenance is active; retry after it finishes")
+			} else if !os.IsNotExist(err) {
+				unlock()
+				return nil, err
+			}
+		}
+		if _, err := os.Stat(filepath.Join(o.dir, ".update-lock")); err == nil {
+			unlock()
+			return nil, errors.New("remote-access maintenance is active; retry after it finishes")
+		} else if !os.IsNotExist(err) {
+			unlock()
+			return nil, err
+		}
+	}
+	return unlock, nil
 }
 
 func privateRead(path string) ([]byte, error) {
-	st, err := os.Lstat(path)
+	f, err := openNoFollow(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
 	if !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 {
 		return nil, errors.New("credential file must be a regular file with mode 0600")
 	}
-	if st.Size() > 4<<20 {
+	const maxPrivate = 4 << 20
+	if st.Size() > maxPrivate {
 		return nil, errors.New("credential file too large")
 	}
-	return os.ReadFile(path)
+	b, err := io.ReadAll(io.LimitReader(f, maxPrivate+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxPrivate {
+		return nil, errors.New("credential file too large")
+	}
+	return b, nil
 }
 
 func (o agentOptions) profile() (Profile, error) {
@@ -337,7 +395,7 @@ func (o agentOptions) enroll() error {
 	if err = validateTransport(bootstrap.Transport); err != nil {
 		return err
 	}
-	control, err := controlPort(bootstrap.ControllerURL)
+	controlHost, control, err := controlEndpoint(bootstrap.ControllerURL)
 	if err != nil {
 		return err
 	}
@@ -354,7 +412,7 @@ func (o agentOptions) enroll() error {
 	}
 	defer os.RemoveAll(stage)
 	transport := filepath.Join(stage, "transport.json")
-	if err = atomicJSON(transport, o.transportConfig(bootstrap.Node, control, 17000)); err != nil {
+	if err = atomicJSON(transport, o.transportConfigFor(bootstrap.Node, controlHost, control, 17000)); err != nil {
 		return err
 	}
 	if err = safeTool(o.singBox, "check", "-c", transport); err != nil {
@@ -366,16 +424,35 @@ func (o agentOptions) enroll() error {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	defer func() { _ = cmd.Process.Kill(); <-done }()
+	exited := false
+	defer func() {
+		if !exited {
+			_ = cmd.Process.Kill()
+			<-done
+		}
+	}()
 	ready := false
 	for i := 0; i < 100; i++ {
+		select {
+		case <-done:
+			exited = true
+			return errors.New("dedicated AnyTLS transport exited before becoming ready")
+		default:
+		}
 		c, e := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(o.httpPort), 100*time.Millisecond)
 		if e == nil {
 			_ = c.Close()
 			ready = true
 			break
 		}
-		time.Sleep(100 * time.Millisecond)
+		timer := time.NewTimer(100 * time.Millisecond)
+		select {
+		case <-done:
+			timer.Stop()
+			exited = true
+			return errors.New("dedicated AnyTLS transport exited before becoming ready")
+		case <-timer.C:
+		}
 	}
 	if !ready {
 		return errors.New("dedicated AnyTLS transport did not become ready")
@@ -397,20 +474,49 @@ func (o agentOptions) enroll() error {
 	if bootstrap.Transport != nil && !reflect.DeepEqual(p.Transport, bootstrap.Transport) {
 		return errors.New("enrollment transport identity differs from bootstrap")
 	}
-	if err = atomicJSON(transport, o.transportConfig(p.Node, control, p.FRPPort)); err != nil {
+	finalTransport := o.transportConfigFor(p.Node, controlHost, control, p.FRPPort)
+	if err = atomicJSON(transport, finalTransport); err != nil {
 		return err
 	}
 	if err = safeTool(o.singBox, "check", "-c", transport); err != nil {
+		return err
+	}
+	if err = atomicFile(filepath.Join(stage, "ca.pem"), []byte(p.Certificate), 0600); err != nil {
 		return err
 	}
 	base, err := o.frpcConfig(p, Desired{Schema: SchemaVersion})
 	if err != nil {
 		return err
 	}
+	tmpOptions := o
+	tmpOptions.dir = stage
+	checkCfg, err := tmpOptions.frpcConfig(p, Desired{Schema: SchemaVersion})
+	if err != nil {
+		return err
+	}
+	if err = atomicJSON(filepath.Join(stage, "frpc.json"), checkCfg); err != nil {
+		return err
+	}
+	if err = safeTool(o.frpc, "verify", "-c", filepath.Join(stage, "frpc.json")); err != nil {
+		return err
+	}
+	committed := false
+	cleanupFiles := []string{
+		filepath.Join(o.dir, "ca.pem"),
+		filepath.Join(o.dir, "transport.json"),
+		filepath.Join(o.dir, "frpc.json"),
+	}
+	defer func() {
+		if !committed {
+			for _, f := range cleanupFiles {
+				_ = os.Remove(f)
+			}
+		}
+	}()
 	if err = atomicFile(filepath.Join(o.dir, "ca.pem"), []byte(p.Certificate), 0600); err != nil {
 		return err
 	}
-	if err = atomicJSON(filepath.Join(o.dir, "transport.json"), o.transportConfig(p.Node, control, p.FRPPort)); err != nil {
+	if err = atomicJSON(filepath.Join(o.dir, "transport.json"), finalTransport); err != nil {
 		return err
 	}
 	if err = atomicJSON(filepath.Join(o.dir, "frpc.json"), base); err != nil {
@@ -420,6 +526,7 @@ func (o agentOptions) enroll() error {
 	if err = atomicJSON(filepath.Join(o.dir, "profile.json"), p); err != nil {
 		return err
 	}
+	committed = true
 	fmt.Printf("enrolled %s (%s); start the dedicated transport and frpc services, then sync\n", p.DeviceID, p.Role)
 	return nil
 }
@@ -505,15 +612,22 @@ func (o agentOptions) frpcConfig(p Profile, d Desired) (map[string]any, error) {
 }
 
 func (o agentOptions) sync() error {
+	return o.syncContext(context.Background())
+}
+
+func (o agentOptions) syncContext(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	unlock, err := o.lock()
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	return o.syncUnlocked()
+	return o.syncUnlocked(ctx)
 }
 
-func (o agentOptions) syncUnlocked() error {
+func (o agentOptions) syncUnlocked(ctx context.Context) error {
 	p, err := o.profile()
 	if err != nil {
 		return err
@@ -523,7 +637,7 @@ func (o agentOptions) syncUnlocked() error {
 		return err
 	}
 	var desired Desired
-	if err = o.fetchDesired(client, p, &desired); err != nil {
+	if err = o.fetchDesiredContext(ctx, client, p, &desired); err != nil {
 		return err
 	}
 	if err = o.validateDesired(p, desired); err != nil {
@@ -554,17 +668,20 @@ func (o agentOptions) syncUnlocked() error {
 		}
 		changed = !projectedConfigEqual(newConfig, oldProjected)
 	}
-	conn, dialErr := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(o.adminPort), time.Second)
-	running := dialErr == nil
-	if running {
-		_ = conn.Close()
+	_, statusErr := o.frpcStatusesContext(ctx, p)
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
+	running := statusErr == nil
 	state := "staged"
 	if running {
 		state = "configured"
 	}
 	report := func(state, message string) {
-		if e := agentRequest(client, p.ControllerURL, "POST", "/v1/report", p.DeviceToken, Report{Revision: desired.Revision, State: state, Message: message}, nil); e != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		if e := agentRequestContext(ctx, client, p.ControllerURL, "POST", "/v1/report", p.DeviceToken, Report{Revision: desired.Revision, State: state, Message: message}, nil); e != nil && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "configuration retained; status report could not reach controller")
 		}
 	}
@@ -593,7 +710,10 @@ func (o agentOptions) syncUnlocked() error {
 			return err
 		}
 		defer os.Remove(candidate)
-		if err = safeTool(o.frpc, "verify", "-c", candidate); err != nil {
+		if err = safeToolContext(ctx, o.frpc, "verify", "-c", candidate); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			report("error", "candidate validation failed")
 			return err
 		}
@@ -603,8 +723,11 @@ func (o agentOptions) syncUnlocked() error {
 			return err
 		}
 		if running {
-			if err = safeTool(o.frpc, "reload", "-c", path); err != nil {
+			if err = safeToolContext(ctx, o.frpc, "reload", "-c", path); err != nil {
 				rollbackErr := rollback()
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
 				report("error", "frpc reload failed")
 				if rollbackErr != nil {
 					return errors.New("frpc reload failed and restoring the previous runtime failed; stored configuration is retained")
@@ -614,10 +737,13 @@ func (o agentOptions) syncUnlocked() error {
 		}
 	}
 	if running && (effectiveCapabilities(p, desired).Publish || len(activePublications(p, previous)) > 0) {
-		if err = o.waitProvider(p, desired); err != nil {
+		if err = o.waitProviderContext(ctx, p, desired); err != nil {
 			var rollbackErr error
 			if changed {
 				rollbackErr = rollback()
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
 			report("error", "provider mappings did not reach running state")
 			if rollbackErr != nil {
@@ -656,8 +782,12 @@ type frpcProxyStatus struct {
 }
 
 func (o agentOptions) frpcStatuses(p Profile) (map[string][]frpcProxyStatus, error) {
+	return o.frpcStatusesContext(context.Background(), p)
+}
+
+func (o agentOptions) frpcStatusesContext(ctx context.Context, p Profile) (map[string][]frpcProxyStatus, error) {
 	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("frpc redirects forbidden") }}
-	req, err := http.NewRequest("GET", "http://127.0.0.1:"+strconv.Itoa(o.adminPort)+"/api/status", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", "http://127.0.0.1:"+strconv.Itoa(o.adminPort)+"/api/status", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -665,6 +795,9 @@ func (o agentOptions) frpcStatuses(p Profile) (map[string][]frpcProxyStatus, err
 	req.SetBasicAuth(p.DeviceID, hex.EncodeToString(h[:]))
 	res, err := client.Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, errors.New("frpc status request failed")
 	}
 	defer res.Body.Close()
@@ -686,7 +819,11 @@ func (o agentOptions) frpcStatuses(p Profile) (map[string][]frpcProxyStatus, err
 }
 
 func (o agentOptions) providerRunning(p Profile, d Desired) (bool, error) {
-	statuses, err := o.frpcStatuses(p)
+	return o.providerRunningContext(context.Background(), p, d)
+}
+
+func (o agentOptions) providerRunningContext(ctx context.Context, p Profile, d Desired) (bool, error) {
+	statuses, err := o.frpcStatusesContext(ctx, p)
 	if err != nil {
 		return false, err
 	}
@@ -721,13 +858,20 @@ func providerStatusesRunning(p Profile, d Desired, statuses map[string][]frpcPro
 }
 
 func (o agentOptions) waitProvider(p Profile, d Desired) error {
+	return o.waitProviderContext(context.Background(), p, d)
+}
+
+func (o agentOptions) waitProviderContext(ctx context.Context, p Profile, d Desired) error {
 	duration := o.runtimeWait
 	if duration == 0 {
 		duration = 30 * time.Second
 	}
 	deadline := time.Now().Add(duration)
 	for {
-		ready, err := o.providerRunning(p, d)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		ready, err := o.providerRunningContext(ctx, p, d)
 		if err != nil {
 			return err
 		}
@@ -741,16 +885,32 @@ func (o agentOptions) waitProvider(p Profile, d Desired) error {
 		if remaining := time.Until(deadline); remaining < pause {
 			pause = remaining
 		}
-		time.Sleep(pause)
+		timer := time.NewTimer(pause)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
 	}
 }
 
 func (o agentOptions) watch() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	return o.watchContext(ctx)
+}
+
+func (o agentOptions) watchContext(ctx context.Context) error {
 	delay := o.interval
 	for {
-		if err := o.sync(); err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err := o.syncContext(ctx); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
 			fmt.Fprintln(os.Stderr, "sync:", err)
 			delay *= 2
 			if delay > 10*time.Minute {
@@ -810,8 +970,10 @@ func (o agentOptions) mappingChange(command string) error {
 	if err != nil {
 		return err
 	}
-	if p.Role != "provider" {
-		return errors.New("only providers can manage mappings")
+	var stored Desired
+	_ = readJSON(filepath.Join(o.dir, "desired.json"), &stored)
+	if !effectiveCapabilities(p, stored).Publish {
+		return errors.New("only devices with publish capability can manage mappings")
 	}
 	if err = validateID(o.mappingID); err != nil {
 		return err
@@ -837,7 +999,7 @@ func (o agentOptions) mappingChange(command string) error {
 	if err != nil {
 		return err
 	}
-	if err = o.syncUnlocked(); err != nil {
+	if err = o.syncUnlocked(context.Background()); err != nil {
 		return fmt.Errorf("mapping saved on controller; synchronization failed: %w", err)
 	}
 	return nil
@@ -863,7 +1025,7 @@ func (o agentOptions) prepare() error {
 	} else if err != nil {
 		return errors.New("invalid stored desired configuration")
 	}
-	control, err := controlPort(p.ControllerURL)
+	controlHost, control, err := controlEndpoint(p.ControllerURL)
 	if err != nil {
 		return err
 	}
@@ -872,7 +1034,7 @@ func (o agentOptions) prepare() error {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	transport := o.transportConfig(p.Node, control, p.FRPPort)
+	transport := o.transportConfigFor(p.Node, controlHost, control, p.FRPPort)
 	if err = atomicJSON(filepath.Join(stage, "transport.json"), transport); err != nil {
 		return err
 	}

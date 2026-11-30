@@ -491,3 +491,47 @@ func TestStatusHidesCredentialsAndReportKeepsRevision(t *testing.T) {
 	c.controlHandler().ServeHTTP(w, raw)
 	expectCode(t, w, http.StatusBadRequest)
 }
+
+func TestServerInitLoopbackSANAndPositiveSerial(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		listen string
+		host   string
+	}{
+		{"ipv4-alt", "127.0.0.2:17443", "127.0.0.2"},
+		{"ipv6", "[::1]:17443", "::1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			nodeFile := filepath.Join(root, "node.json")
+			if err := atomicJSON(nodeFile, Node{Server: "example.com", Port: 443, Password: randomToken()}); err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(root, "state")
+			if err := ServerInit([]string{"--dir", dir, "--node-file", nodeFile, "--listen", tc.listen}); err != nil {
+				t.Fatal(err)
+			}
+			if err := CheckServer([]string{"--dir", dir}); err != nil {
+				t.Fatalf("CheckServer failed for %s: %v", tc.listen, err)
+			}
+			c, err := loadController(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			block, _ := pem.Decode([]byte(c.state.Certificate))
+			if block == nil {
+				t.Fatal("missing certificate PEM")
+			}
+			cert, err := x509.ParseCertificate(block.Bytes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cert.SerialNumber == nil || cert.SerialNumber.Sign() <= 0 {
+				t.Fatalf("certificate serial number must be positive, got %v", cert.SerialNumber)
+			}
+			if err := cert.VerifyHostname(tc.host); err != nil {
+				t.Fatalf("certificate missing SAN for %s: %v", tc.host, err)
+			}
+		})
+	}
+}

@@ -8,8 +8,8 @@ remote_bin=/usr/bin/stargate-remote
 
 start_service() {
   [ -f "$remote_dir/profile.json" ] || return 0
-  /usr/bin/sing-box check -c "$remote_dir/transport.json" || return 1
-  /usr/bin/frpc verify -c "$remote_dir/frpc.json" || return 1
+  /usr/bin/sing-box check -c "$remote_dir/transport.json" >/dev/null 2>&1 || return 1
+  /usr/bin/frpc verify -c "$remote_dir/frpc.json" >/dev/null 2>&1 || return 1
   procd_open_instance transport
   procd_set_param command /usr/bin/sing-box run -c "$remote_dir/transport.json"
   procd_set_param respawn 3600 5 5

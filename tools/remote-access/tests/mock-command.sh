@@ -6,6 +6,17 @@ case "$name" in
   sleep) exit 0 ;;
   chown|useradd|userdel|groupadd) exit 0 ;;
   getent) [ "${1:-}" != passwd ] || exit 0; exit 1 ;;
+  tar)
+    prev=''
+    for arg in "$@"; do
+      if [ "$prev" = '-T' ] && [ ! -s "$arg" ]; then
+        echo 'tar: empty archive' >&2
+        exit 1
+      fi
+      prev=$arg
+    done
+    exec /host/usr/bin/tar "$@"
+    ;;
   cp|install)
     if [ -e /fail/cp ]; then rm -f /fail/cp; exit 1; fi
     if [ -e /fail/copy-target ]; then
@@ -50,10 +61,21 @@ case "$name" in
     case "$*" in
       *service*delete*) rm -f /test-state/router.transport /test-state/router.frpc /test-state/router.sync ;;
       *service*list*)
+        echo 'ubus list' >>/test-state/ubus-list-calls
+        slow=0
+        if [ -f /fail/router-slow ]; then
+          slow=$(cat /fail/router-slow)
+          if [ "$slow" -gt 0 ]; then
+            printf '%s\n' "$((slow - 1))" >/fail/router-slow
+          fi
+        fi
         printf '{"stargate-remote":{"instances":{'
         comma=''
         for instance in transport frpc sync; do
           [ -f "/test-state/router.$instance" ] || continue
+          if [ "$slow" -gt 0 ] && [ "$instance" != transport ]; then
+            continue
+          fi
           printf '%s"%s":{"running":true,"pid":123}' "$comma" "$instance"
           comma=,
         done
@@ -71,13 +93,27 @@ case "$name" in
     case "$expression" in
       *pid*)
         for instance in transport frpc sync; do
-          case "$expression" in *"$instance"*) [ ! -e "/test-state/router.$instance" ] || echo 123; exit 0 ;; esac
+          case "$expression" in *"$instance"*)
+            val=$(printf '%s' "$input" | /host/usr/bin/jq -r --arg i "$instance" '.["stargate-remote"].instances[$i].pid // empty' 2>/dev/null || true)
+            [ -n "$val" ] || exit 1
+            printf '%s\n' "$val"
+            exit 0
+            ;;
+          esac
         done
+        exit 1
         ;;
       *running*)
         for instance in transport frpc sync; do
-          case "$expression" in *"$instance"*) [ ! -e "/test-state/router.$instance" ] || echo true; exit 0 ;; esac
+          case "$expression" in *"$instance"*)
+            val=$(printf '%s' "$input" | /host/usr/bin/jq -r --arg i "$instance" 'if .["stargate-remote"].instances[$i].running == true then "true" elif .["stargate-remote"].instances[$i].running == false then "false" else empty end' 2>/dev/null || true)
+            [ -n "$val" ] || exit 1
+            printf '%s\n' "$val"
+            exit 0
+            ;;
+          esac
         done
+        exit 1
         ;;
       *listen*) printf '%s' "$input" | /host/usr/bin/jq -r .listen ;;
       *) echo "unsupported jsonfilter expression: $expression" >&2; exit 2 ;;

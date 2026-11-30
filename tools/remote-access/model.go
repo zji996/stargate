@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -136,6 +137,7 @@ type Mapping struct {
 	BindPort  int      `json:"bind_port"`
 	Visitors  []string `json:"visitors"`
 	Secret    string   `json:"secret"`
+	Enabled   *bool    `json:"enabled,omitempty"`
 }
 
 type Desired struct {
@@ -216,11 +218,27 @@ func randomToken() string {
 }
 
 func readJSON(path string, v any) error {
-	b, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
-	if len(b) > 4<<20 {
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() {
+		return errors.New("JSON path must be a regular file")
+	}
+	const maxJSON = 4 << 20
+	if st.Size() > maxJSON {
+		return errors.New("JSON file too large")
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxJSON+1))
+	if err != nil {
+		return err
+	}
+	if len(b) > maxJSON {
 		return errors.New("JSON file too large")
 	}
 	return json.Unmarshal(b, v)

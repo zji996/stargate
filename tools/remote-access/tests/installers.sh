@@ -30,7 +30,7 @@ fixture() {
   cp "$base"/install-*.sh "$base"/rollback-*.sh "$base/installer-common.sh" "$root/package/"
   cp "$base"/services/* "$root/package/services/"
   cp "$base/tests/mock-rc.common" "$root/etc/rc.common"
-  for name in systemctl getent useradd userdel groupadd chown sleep cp install ubus jsonfilter curl; do
+  for name in systemctl getent useradd userdel groupadd chown sleep cp install ubus jsonfilter curl tar; do
     ln -s /source/tests/mock-command.sh "$root/mock/$name"
   done
   ln -s /source/tests/mock-lua.sh "$root/mock/lua"
@@ -210,7 +210,7 @@ test_reject_backup() {
       ;;
     missing-member)
       [ -s "$root$backup/paths" ] || fail 'missing-member fixture did not record installed objects'
-      sandbox -c "tar -C / -czf $backup/files.tar.gz -T /dev/null; . /package/installer-common.sh; sg_kind=$1; backup=$backup; cd \"\$backup\"; sg_metadata_hashes >checksums"
+      sandbox -c "dd if=/dev/zero bs=1024 count=1 2>/dev/null | gzip -c >$backup/files.tar.gz; . /package/installer-common.sh; sg_kind=$1; backup=$backup; cd \"\$backup\"; sg_metadata_hashes >checksums"
       ;;
     saved-enabled|saved-active)
       case "$1:$2" in
@@ -295,7 +295,7 @@ test_copy_failure() {
   case "$1" in
     server) destination=/etc/systemd/system/stargate-remote-frps.service ;;
     router) destination=/usr/bin/frpc.next ;;
-    luci) destination=/usr/lib/lua/luci/model/cbi/stargate/client/remote.lua ;;
+    luci) destination=/usr/lib/lua/luci/model/cbi/stargate/client/remote.lua.next ;;
   esac
   printf '%s\n' "$destination" >"$root/fail/copy-target"
   reject_install "$1"
@@ -337,7 +337,7 @@ test_first_failure() {
   case "$1" in
     server) touch "$root/fail/prepare-server" ;;
     router) touch "$root/fail/prepare" ;;
-    luci) printf '/usr/lib/lua/luci/model/cbi/stargate/client/remote.lua\n' >"$root/fail/copy-target" ;;
+    luci) printf '/usr/lib/lua/luci/model/cbi/stargate/client/remote.lua.next\n' >"$root/fail/copy-target" ;;
   esac
   snapshot
   reject_install "$1"
@@ -459,6 +459,58 @@ test_enrollment_recovery() {
   [ -f "$root/etc/stargate-remote/frpc.json" ]
 }
 
+test_router_delayed_ready() {
+  fixture router-delayed-ready
+  printf '2\n' >"$root/fail/router-slow"
+  install_component router || { cat "$root/output"; return 1; }
+  assert_running router
+  [ "$(wc -l <"$root/test-state/ubus-list-calls")" -eq 3 ] || fail 'expected 3 readiness polls (2 not ready + 1 ready)'
+}
+
+test_router_enroll_failure_no_empty_recovery() {
+  fixture router-enroll-failure
+  touch "$root/fail/enroll"
+  reject_install router
+  recovery=$(find "$root/root" -name 'stargate-remote-enrollment-*' -type d -print)
+  [ -z "$recovery" ] || fail "failed enrollment left empty recovery directory: $recovery"
+}
+
+test_rollback_staging_failure_preserves_live() {
+  fixture "rollback-stage-fail-$1"
+  install_component "$1" || { cat "$root/output"; return 1; }
+  install_component "$1" || { cat "$root/output"; return 1; }
+  backup_dir
+  snapshot
+  touch "$root/fail/cp"
+  reject_restore "$1" "$backup"
+  unchanged
+  assert_running "$1"
+}
+
+test_router_busy_flock() {
+  fixture router-busy-flock
+  install_component router || { cat "$root/output"; return 1; }
+  touch "$root/etc/stargate-remote/.update.lock"
+  chmod 600 "$root/etc/stargate-remote/.update.lock"
+  snapshot
+  # Hold exclusive flock on .update.lock inside the same mount/namespace while installer attempts upgrade.
+  if sandbox -c 'exec 8</etc/stargate-remote/.update.lock; flock -x 8; sh /package/install-router.sh /bundle'; then
+    fail 'router upgrade proceeded while flock was held on .update.lock'
+  fi
+  unchanged
+  [ ! -e "$root/var/lock/stargate-remote-install" ] || fail 'busy flock left installation lock held'
+}
+
+test_server_stops_before_backup() {
+  fixture server-stops-before-backup
+  install_component server || { cat "$root/output"; return 1; }
+  # Simulate symlink in managed path to abort backup before sg_transaction_ready; previously active services must be restarted.
+  mv "$root/usr/local/lib/stargate-remote" "$root/usr/local/lib/stargate-remote-real"
+  ln -s /usr/local/lib/stargate-remote-real "$root/usr/local/lib/stargate-remote"
+  reject_install server
+  assert_running server
+}
+
 run() {
   label=$1; shift
   count=$((count + 1))
@@ -497,6 +549,13 @@ for kind in template menu missing; do run "LuCI rejects $kind package" test_bad_
 for kind in reject-remote success restart-failure rollback; do run "system sing-box maintenance $kind" test_singbox_maintenance "$kind"; done
 run 'router standby install, upgrade and enrollment' test_standby
 run 'failed installation preserves consumed enrollment identity' test_enrollment_recovery
+run 'router polls readiness across delayed procd startup' test_router_delayed_ready
+run 'router failed enrollment leaves no empty recovery directory' test_router_enroll_failure_no_empty_recovery
+run 'router busy flock prevents snapshot changes' test_router_busy_flock
+run 'server pre-backup failure restores active services' test_server_stops_before_backup
+for component in server router; do
+  run "$component rollback staging failure preserves live files" test_rollback_staging_failure_preserves_live "$component"
+done
 for kind in success import-failure sync-failure; do run "link enrollment bridge $kind" test_bridge "$kind"; done
 printf 'Installer isolation: %s scenarios, %s failures\n' "$count" "$failed"
 [ "$failed" -eq 0 ]

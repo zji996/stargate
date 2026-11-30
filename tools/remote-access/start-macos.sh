@@ -5,6 +5,7 @@ state="$base/state"
 agent="$base/stargate-remote"
 singbox="$base/sing-box"
 frpc="$base/frpc"
+mkdir -p "$state"
 chmod 700 "$state"
 chmod 755 "$agent" "$singbox" "$frpc"
 if [ ! -f "$state/profile.json" ]; then

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,9 +18,32 @@ import (
 	"time"
 )
 
-type agentHTTPError struct{ Status int }
+type agentHTTPError struct {
+	Status  int
+	Message string
+}
 
-func (e *agentHTTPError) Error() string { return fmt.Sprintf("controller returned HTTP %d", e.Status) }
+func (e *agentHTTPError) Error() string {
+	if e.Message != "" {
+		return fmt.Sprintf("controller returned HTTP %d: %s", e.Status, e.Message)
+	}
+	return fmt.Sprintf("controller returned HTTP %d", e.Status)
+}
+
+func sanitizeErrorMessage(raw string, max int) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(raw) {
+		if r < 32 || r == 127 {
+			b.WriteByte(' ')
+		} else {
+			b.WriteRune(r)
+		}
+		if b.Len() >= max {
+			break
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
 
 func validateTransport(t *Transport) error {
 	if t == nil {
@@ -47,10 +71,14 @@ func effectiveCapabilities(p Profile, d Desired) Capabilities {
 }
 
 func (o agentOptions) fetchDesired(client *http.Client, p Profile, d *Desired) error {
-	err := agentRequest(client, p.ControllerURL, http.MethodGet, "/v2/config", p.DeviceToken, nil, d)
+	return o.fetchDesiredContext(context.Background(), client, p, d)
+}
+
+func (o agentOptions) fetchDesiredContext(ctx context.Context, client *http.Client, p Profile, d *Desired) error {
+	err := agentRequestContext(ctx, client, p.ControllerURL, http.MethodGet, "/v2/config", p.DeviceToken, nil, d)
 	var status *agentHTTPError
 	if errors.As(err, &status) && status.Status == http.StatusNotFound {
-		return agentRequest(client, p.ControllerURL, http.MethodGet, "/v1/config", p.DeviceToken, nil, d)
+		return agentRequestContext(ctx, client, p.ControllerURL, http.MethodGet, "/v1/config", p.DeviceToken, nil, d)
 	}
 	if err == nil && d.Format != ServiceFormat {
 		return errors.New("unexpected configuration format from v2 controller")
@@ -379,7 +407,7 @@ func (o agentOptions) serviceChange(command string) error {
 	if err = agentRequest(client, p.ControllerURL, method, path, p.DeviceToken, body, nil); err != nil {
 		return err
 	}
-	if err = o.syncUnlocked(); err != nil {
+	if err = o.syncUnlocked(context.Background()); err != nil {
 		return fmt.Errorf("service change saved; synchronization failed: %w", err)
 	}
 	return nil

@@ -354,3 +354,146 @@ func TestV2QuotasAndTransactionalSave(t *testing.T) {
 		}
 	})
 }
+
+func TestV2RevokeAndPublishDisableCleanServicesGrantsAndQuota(t *testing.T) {
+	c := v2Controller(t)
+	publishService(t, c, "router", "windows", []string{"laptop", "tablet"})
+	bindService(t, c, "laptop", "desktop", "router/windows", 13389)
+	bindService(t, c, "tablet", "desktop", "router/windows", 23389)
+
+	// Disabling publish must remove provider services, grants, bindings, and AllowedVisitors.
+	setCapabilities(t, c, "router", false, false, nil)
+	if len(c.state.Services) != 0 || len(c.state.Grants) != 0 || len(c.state.Bindings) != 0 {
+		t.Fatalf("publish=false left zombie state: services=%d grants=%d bindings=%d", len(c.state.Services), len(c.state.Grants), len(c.state.Bindings))
+	}
+	if len(c.state.Devices["router"].AllowedVisitors) != 0 {
+		t.Fatalf("publish=false retained AllowedVisitors: %v", c.state.Devices["router"].AllowedVisitors)
+	}
+
+	// Re-enabling publish must NOT silently resurrect old services, grants, or AllowedVisitors.
+	setCapabilities(t, c, "router", true, false, nil)
+	if len(c.state.Services) != 0 || len(c.state.Grants) != 0 || len(c.state.Devices["router"].AllowedVisitors) != 0 {
+		t.Fatal("re-enabling publish resurrected old services or grants")
+	}
+
+	// Re-grant, re-publish, then revoke router: all services, grants, bindings and quotas must be cleared.
+	setCapabilities(t, c, "router", true, false, []string{"laptop"})
+	publishService(t, c, "router", "windows", []string{"laptop"})
+	bindService(t, c, "laptop", "desktop", "router/windows", 13389)
+	expectCode(t, controllerRequest(t, c, http.MethodPost, "/v1/admin/revoke", c.state.AdminToken, map[string]string{"device_id": "router"}), http.StatusOK)
+	if len(c.state.Services) != 0 || len(c.state.Grants) != 0 || len(c.state.Bindings) != 0 || len(c.state.Devices["router"].AllowedVisitors) != 0 {
+		t.Fatalf("revokeDevice left zombie state: services=%d grants=%d bindings=%d", len(c.state.Services), len(c.state.Grants), len(c.state.Bindings))
+	}
+	if c.state.Devices["router"].Enabled || deviceCapabilities(c.state.Devices["router"]).Publish || deviceCapabilities(c.state.Devices["router"]).Bind {
+		t.Fatal("revoked device retained enabled flag or capabilities")
+	}
+}
+
+func TestV2AdminDeleteServiceAndGrant(t *testing.T) {
+	c := v2Controller(t)
+	publishService(t, c, "router", "windows", []string{"laptop", "tablet"})
+	publishService(t, c, "router", "ssh", []string{"laptop"})
+	bindService(t, c, "laptop", "win", "router/windows", 13389)
+	bindService(t, c, "tablet", "win", "router/windows", 23389)
+	bindService(t, c, "laptop", "ssh", "router/ssh", 10022)
+
+	// Non-admin must be rejected.
+	expectCode(t, controllerRequest(t, c, http.MethodDelete, "/v2/admin/service/router/windows", c.state.Devices["router"].Token, nil), http.StatusUnauthorized)
+	expectCode(t, controllerRequest(t, c, http.MethodDelete, "/v2/admin/grant/router/windows/laptop", c.state.Devices["router"].Token, nil), http.StatusUnauthorized)
+
+	// Invalid / missing targets.
+	expectCode(t, controllerRequest(t, c, http.MethodDelete, "/v2/admin/service/invalid", c.state.AdminToken, nil), http.StatusBadRequest)
+	expectCode(t, controllerRequest(t, c, http.MethodDelete, "/v2/admin/service/router/missing", c.state.AdminToken, nil), http.StatusNotFound)
+	expectCode(t, controllerRequest(t, c, http.MethodDelete, "/v2/admin/grant/router/windows", c.state.AdminToken, nil), http.StatusBadRequest)
+	expectCode(t, controllerRequest(t, c, http.MethodDelete, "/v2/admin/grant/router/windows/other", c.state.AdminToken, nil), http.StatusNotFound)
+
+	// Delete single grant: removes laptop's grant & binding, rotates secret, keeps tablet's grant & binding.
+	oldSecret := c.state.Services["router/windows"].Secret
+	expectCode(t, controllerRequest(t, c, http.MethodDelete, "/v2/admin/grant/router/windows/laptop", c.state.AdminToken, nil), http.StatusOK)
+	if _, ok := c.state.Grants["router/windows/laptop"]; ok {
+		t.Fatal("admin delete grant left grant")
+	}
+	if _, ok := c.state.Bindings["laptop/win"]; ok {
+		t.Fatal("admin delete grant left visitor binding")
+	}
+	if _, ok := c.state.Grants["router/windows/tablet"]; !ok {
+		t.Fatal("admin delete grant removed another visitor's grant")
+	}
+	if _, ok := c.state.Bindings["tablet/win"]; !ok {
+		t.Fatal("admin delete grant removed another visitor's binding")
+	}
+	if c.state.Services["router/windows"].Secret == oldSecret {
+		t.Fatal("admin delete grant did not rotate service secret")
+	}
+
+	// Delete entire v2 service (not present in legacy Mappings): cleans service, grants, and bindings.
+	expectCode(t, controllerRequest(t, c, http.MethodDelete, "/v2/admin/service/router/windows", c.state.AdminToken, nil), http.StatusOK)
+	if _, ok := c.state.Services["router/windows"]; ok {
+		t.Fatal("admin delete service left service")
+	}
+	if _, ok := c.state.Grants["router/windows/tablet"]; ok {
+		t.Fatal("admin delete service left grant")
+	}
+	if _, ok := c.state.Bindings["tablet/win"]; ok {
+		t.Fatal("admin delete service left binding")
+	}
+	if _, ok := c.state.Services["router/ssh"]; !ok {
+		t.Fatal("admin delete service removed unrelated service")
+	}
+}
+
+func TestV2LegacyDesiredForBothRoleAndSyncLegacyMappings(t *testing.T) {
+	c := v2Controller(t)
+	setCapabilities(t, c, "router", true, true, []string{"laptop"})
+	setCapabilities(t, c, "otherrouter", true, false, []string{"router"})
+	publishService(t, c, "router", "windows", []string{"laptop"})
+	publishService(t, c, "otherrouter", "ssh", []string{"router"})
+	bindService(t, c, "router", "otherssh", "otherrouter/ssh", 20022)
+
+	// A 'both' device querying /v1/config must receive both its published services and its visitor bindings.
+	r := controllerRequest(t, c, http.MethodGet, "/v1/config", c.state.Devices["router"].Token, nil)
+	expectCode(t, r, http.StatusOK)
+	var d Desired
+	if err := json.Unmarshal(r.Body.Bytes(), &d); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Mappings) != 2 {
+		t.Fatalf("both-role /v1/config returned %d mappings, want 2: %+v", len(d.Mappings), d.Mappings)
+	}
+	found := map[string]Mapping{}
+	for _, m := range d.Mappings {
+		found[m.ID] = m
+	}
+	if found["windows"].Provider != "router" || found["ssh"].Provider != "otherrouter" || found["ssh"].BindPort != 20022 {
+		t.Fatalf("unexpected both-role /v1/config projection: %+v", d.Mappings)
+	}
+
+	// Legacy mapping updated via v2 bindings/services must stay in sync in state.Mappings and /v1/admin/status.
+	legacy := sampleMapping()
+	legacy.ID = "legacyrdp"
+	legacy.Visitors = []string{"laptop"}
+	expectCode(t, controllerRequest(t, c, http.MethodPost, "/v1/admin/mapping", c.state.AdminToken, legacy), http.StatusOK)
+	bindService(t, c, "laptop", "legacyrdp", "router/legacyrdp", 24444)
+	if c.state.Mappings["legacyrdp"].BindPort != 24444 {
+		t.Fatalf("syncLegacyMappings did not update BindPort: got %d", c.state.Mappings["legacyrdp"].BindPort)
+	}
+	expectCode(t, controllerRequest(t, c, http.MethodPost, "/v2/services", c.state.Devices["router"].Token, map[string]any{"id": "legacyrdp", "local_ip": "10.23.0.10", "local_port": 3389, "enabled": false}), http.StatusOK)
+	if c.state.Mappings["legacyrdp"].Enabled == nil || *c.state.Mappings["legacyrdp"].Enabled {
+		t.Fatal("syncLegacyMappings did not sync disabled state")
+	}
+	sr := controllerRequest(t, c, http.MethodGet, "/v1/admin/status", c.state.AdminToken, nil)
+	expectCode(t, sr, http.StatusOK)
+	var status struct {
+		Mappings []struct {
+			ID       string `json:"id"`
+			BindPort int    `json:"bind_port"`
+			Enabled  bool   `json:"enabled"`
+		} `json:"mappings"`
+	}
+	if err := json.Unmarshal(sr.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if len(status.Mappings) != 1 || status.Mappings[0].BindPort != 24444 || status.Mappings[0].Enabled {
+		t.Fatalf("status mappings out of sync: %+v", status.Mappings)
+	}
+}

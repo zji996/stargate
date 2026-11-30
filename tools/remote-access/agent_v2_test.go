@@ -566,3 +566,57 @@ func TestAgentV2UnorderedLegacyMigrationPreservesLiveProxies(t *testing.T) {
 		t.Fatal("binding update changed provider configuration")
 	}
 }
+
+func TestAgentMappingChangeAllowsBothAndPublishCapability(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		role    string
+		desired *Desired
+		wantErr bool
+	}{
+		{"both-role", "both", nil, false},
+		{"visitor-upgraded-to-publish", "visitor", &Desired{Schema: SchemaVersion, Format: ServiceFormat, DeviceID: "home", Capabilities: &Capabilities{Publish: true, Bind: true}}, false},
+		{"visitor-without-publish", "visitor", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := v2Controller(t)
+			setCapabilities(t, c, "router", true, true, []string{"laptop"})
+			server := httptest.NewTLSServer(c.controlHandler())
+			defer server.Close()
+			proxy := testConnectProxy(t)
+			o := testAgentOptions(t)
+			_, port, _ := net.SplitHostPort(strings.TrimPrefix(proxy.URL, "http://"))
+			o.httpPort, _ = strconv.Atoi(port)
+			p := testAgentProfile(testCertificate(server), server.URL)
+			p.DeviceID = "router"
+			p.Role = tc.role
+			p.DeviceToken = c.state.Devices["router"].Token
+			if err := atomicJSON(filepath.Join(o.dir, "profile.json"), p); err != nil {
+				t.Fatal(err)
+			}
+			base, _ := o.frpcConfig(p, Desired{Schema: SchemaVersion})
+			if err := atomicJSON(filepath.Join(o.dir, "frpc.json"), base); err != nil {
+				t.Fatal(err)
+			}
+			if tc.desired != nil {
+				tc.desired.DeviceID = "router"
+				if err := atomicJSON(filepath.Join(o.dir, "desired.json"), tc.desired); err != nil {
+					t.Fatal(err)
+				}
+			}
+			o.frpc = filepath.Join(o.dir, "frpc-test")
+			if err := os.WriteFile(o.frpc, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			o.mappingID = "rdp"
+			o.targetIP = "10.23.0.10"
+			o.targetPort = 3389
+			o.bindPort = 13389
+			o.visitorList = "laptop"
+			err := o.mappingChange("mapping-add")
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("mappingChange error = %v, wantErr = %v", err, tc.wantErr)
+			}
+		})
+	}
+}

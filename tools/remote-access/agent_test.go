@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -46,13 +48,30 @@ func testMapping() Mapping {
 }
 
 func TestAgentControllerURLRestrictions(t *testing.T) {
-	for _, raw := range []string{"http://127.0.0.1:17443", "https://localhost:17443", "https://10.23.0.1:17443", "https://[::1]:17443", "https://user:pass@127.0.0.1:17443", "https://127.0.0.1", "https://127.0.0.1:65536", "https://127.0.0.1:17443/v1", "https://127.0.0.1:17443?token=secret", "https://127.0.0.1:17443#fragment"} {
+	for _, raw := range []string{"http://127.0.0.1:17443", "https://localhost:17443", "https://10.23.0.1:17443", "https://user:pass@127.0.0.1:17443", "https://127.0.0.1", "https://127.0.0.1:65536", "https://127.0.0.1:17443/v1", "https://127.0.0.1:17443?token=secret", "https://127.0.0.1:17443#fragment"} {
 		if _, err := controlPort(raw); err == nil {
 			t.Errorf("accepted controller URL %s", raw)
 		}
 	}
-	if p, err := controlPort("https://127.0.0.1:17443"); err != nil || p != 17443 {
-		t.Fatal(p, err)
+	for _, tc := range []struct {
+		raw  string
+		host string
+		port int
+	}{
+		{"https://127.0.0.1:17443", "127.0.0.1", 17443},
+		{"https://127.0.0.2:17443", "127.0.0.2", 17443},
+		{"https://[::1]:17443", "::1", 17443},
+	} {
+		host, p, err := controlEndpoint(tc.raw)
+		if err != nil || host != tc.host || p != tc.port {
+			t.Fatalf("controlEndpoint(%s) = (%q, %d, %v)", tc.raw, host, p, err)
+		}
+	}
+	o := testAgentOptions(t)
+	cfgV6 := o.transportConfigFor(Node{Server: "203.0.113.5", Port: 443, Password: "password"}, "::1", 17443, 17000)
+	ruleV6 := cfgV6["route"].(map[string]any)["rules"].([]any)[0].(map[string]any)
+	if !reflect.DeepEqual(ruleV6["ip_cidr"], []string{"127.0.0.1/32", "::1/128"}) {
+		t.Fatalf("unexpected IPv6 loopback route cidrs: %v", ruleV6["ip_cidr"])
 	}
 }
 
@@ -108,10 +127,25 @@ func TestAgentPrivateCredentialsAndLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Backdating lock file mtime (simulating OpenWrt NTP forward jump > 5m) must NOT break an active flock.
+	oldTime := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(o.dir, ".update.lock"), oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := o.lock(); err == nil {
-		t.Fatal("allowed overlapping updates")
+		t.Fatal("allowed overlapping updates after mtime jump")
 	}
 	unlock()
+	// Legacy installer .update-lock directory must also block agent lock acquisition.
+	if err := os.Mkdir(filepath.Join(o.dir, ".update-lock"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.lock(); err == nil {
+		t.Fatal("ignored legacy maintenance directory lock")
+	}
+	if err := os.Remove(filepath.Join(o.dir, ".update-lock")); err != nil {
+		t.Fatal(err)
+	}
 	unlock, err = o.lock()
 	if err != nil {
 		t.Fatal(err)
@@ -482,4 +516,192 @@ func TestAgentSyncPinnedTLSIdempotenceAndRollback(t *testing.T) {
 	if err = agentRequest(wrong, p.ControllerURL, "GET", "/v1/config", p.DeviceToken, nil, &applied); err == nil {
 		t.Fatal("untrusted controller certificate accepted")
 	}
+}
+
+func TestAgentWatchCancelsPromptlyAndReleasesLock(t *testing.T) {
+	o := testAgentOptions(t)
+	arrived := make(chan struct{}, 1)
+	controller := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case arrived <- struct{}{}:
+		default:
+		}
+		<-r.Context().Done()
+	}))
+	defer controller.Close()
+	proxy := testConnectProxy(t)
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(proxy.URL, "http://"))
+	o.httpPort, _ = strconv.Atoi(port)
+	p := testAgentProfile(testCertificate(controller), controller.URL)
+	if err := atomicJSON(filepath.Join(o.dir, "profile.json"), p); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- o.watchContext(ctx) }()
+	select {
+	case <-arrived:
+	case <-time.After(3 * time.Second):
+		cancel()
+		t.Fatal("watch did not reach controller")
+	}
+	start := time.Now()
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("watch returned error on cancel: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("watch did not stop promptly on context cancellation")
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("watch took too long to stop: %v", time.Since(start))
+	}
+	unlock, err := o.lock()
+	if err != nil {
+		t.Fatalf("watch leaked update lock after cancel: %v", err)
+	}
+	unlock()
+}
+
+func TestAgentEnrollFastFailVerifyAndErrorMessage(t *testing.T) {
+	t.Run("transport-crash-fast-fail", func(t *testing.T) {
+		o := testAgentOptions(t)
+		controller := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		defer controller.Close()
+		bootstrap := Bootstrap{Schema: SchemaVersion, Node: Node{Server: "203.0.113.5", Port: 443, Password: "pw"}, ControllerURL: controller.URL, Certificate: testCertificate(controller), EnrollmentToken: strings.Repeat("e", 64)}
+		raw, _ := json.Marshal(bootstrap)
+		o.linkFile = filepath.Join(o.dir, "enroll.link")
+		if err := atomicFile(o.linkFile, []byte("stargate://enroll/"+base64.RawURLEncoding.EncodeToString(raw)+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		o.singBox = filepath.Join(o.dir, "fake-sing-box")
+		if err := os.WriteFile(o.singBox, []byte("#!/bin/sh\nif [ \"$1\" = check ]; then exit 0; fi\nexit 1\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		err := o.enroll()
+		if err == nil || !strings.Contains(err.Error(), "exited") {
+			t.Fatalf("expected immediate transport exit error, got %v", err)
+		}
+		if elapsed := time.Since(start); elapsed > 2*time.Second {
+			t.Fatalf("enroll waited %v instead of failing immediately on transport crash", elapsed)
+		}
+	})
+
+	t.Run("frpc-verify-failure-leaves-no-credentials", func(t *testing.T) {
+		o := testAgentOptions(t)
+		var certPEM string
+		var controllerURL string
+		controller := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(testAgentProfile(certPEM, controllerURL))
+		}))
+		defer controller.Close()
+		certPEM = testCertificate(controller)
+		controllerURL = controller.URL
+		bootstrap := Bootstrap{Schema: SchemaVersion, Node: testAgentProfile(certPEM, controllerURL).Node, ControllerURL: controllerURL, Certificate: certPEM, EnrollmentToken: strings.Repeat("e", 64)}
+		raw, _ := json.Marshal(bootstrap)
+		o.linkFile = filepath.Join(o.dir, "enroll.link")
+		if err := atomicFile(o.linkFile, []byte("stargate://enroll/"+base64.RawURLEncoding.EncodeToString(raw)+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		o.singBox = filepath.Join(o.dir, "fake-sing-box")
+		helper := "#!/bin/sh\nif [ \"$1\" = check ]; then exit 0; fi\nexec " + strconv.Quote(os.Args[0]) + " -test.run=^TestHelperSingBoxProxy$\n"
+		if err := os.WriteFile(o.singBox, []byte(helper), 0700); err != nil {
+			t.Fatal(err)
+		}
+		o.frpc = filepath.Join(o.dir, "fake-frpc")
+		if err := os.WriteFile(o.frpc, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("STARGATE_TEST_PROXY_PORT", strconv.Itoa(o.httpPort))
+		err := o.enroll()
+		if err == nil || !strings.Contains(err.Error(), "fake-frpc operation failed") {
+			t.Fatalf("expected frpc verify failure during enroll, got %v", err)
+		}
+		for _, leaked := range []string{"ca.pem", "transport.json", "frpc.json", "profile.json"} {
+			if _, statErr := os.Stat(filepath.Join(o.dir, leaked)); !os.IsNotExist(statErr) {
+				t.Fatalf("failed enroll left credential file %s behind", leaked)
+			}
+		}
+	})
+
+	t.Run("controller-error-message-surfaced", func(t *testing.T) {
+		o := testAgentOptions(t)
+		proxy := testConnectProxy(t)
+		_, port, _ := net.SplitHostPort(strings.TrimPrefix(proxy.URL, "http://"))
+		o.httpPort, _ = strconv.Atoi(port)
+		errServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			apiError(w, http.StatusConflict, "visitor bind port conflicts\nwith another mapping")
+		}))
+		defer errServer.Close()
+		client, err := o.client(testCertificate(errServer))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = agentRequest(client, errServer.URL, http.MethodPost, "/v1/mappings", "tok", map[string]any{}, nil)
+		if err == nil || !strings.Contains(err.Error(), "HTTP 409") || !strings.Contains(err.Error(), "visitor bind port conflicts with another mapping") {
+			t.Fatalf("expected sanitized controller error detail, got %v", err)
+		}
+	})
+
+	t.Run("oversized-json-and-private-files-rejected", func(t *testing.T) {
+		dir := t.TempDir()
+		bigPath := filepath.Join(dir, "big.json")
+		f, err := os.OpenFile(bigPath, os.O_CREATE|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Truncate((4 << 20) + 16); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		f.Close()
+		var v any
+		if err := readJSON(bigPath, &v); err == nil || !strings.Contains(err.Error(), "too large") {
+			t.Fatalf("readJSON accepted oversized file: %v", err)
+		}
+		if _, err := privateRead(bigPath); err == nil || !strings.Contains(err.Error(), "too large") {
+			t.Fatalf("privateRead accepted oversized file: %v", err)
+		}
+	})
+}
+
+func TestHelperSingBoxProxy(t *testing.T) {
+	port := os.Getenv("STARGATE_TEST_PROXY_PORT")
+	if port == "" {
+		return
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:"+port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			http.Error(w, "CONNECT required", http.StatusMethodNotAllowed)
+			return
+		}
+		up, err := net.DialTimeout("tcp", r.Host, time.Second)
+		if err != nil {
+			http.Error(w, "unreachable", http.StatusBadGateway)
+			return
+		}
+		client, rw, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			up.Close()
+			return
+		}
+		defer client.Close()
+		defer up.Close()
+		_, _ = rw.WriteString("HTTP/1.1 200 Connection Established\r\n\r\n")
+		_ = rw.Flush()
+		done := make(chan struct{})
+		go func() { _, _ = io.Copy(up, rw); _ = up.Close(); close(done) }()
+		_, _ = io.Copy(client, up)
+		_ = client.Close()
+		<-done
+	})}
+	_ = srv.Serve(ln)
 }

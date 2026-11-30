@@ -51,10 +51,10 @@ chmod 700 /etc/stargate-remote
 printf 'stargate-remote\n' >/etc/stargate-remote/installed
 chmod 600 /etc/stargate-remote/installed
 if [ "$upgrade" = 0 ] && [ -n "$link" ]; then
-  recovery=$(mktemp -d /root/stargate-remote-enrollment-XXXXXX)
   STARGATE_REMOTE_LOCK_HELD=1 /usr/bin/stargate-remote enroll --dir /etc/stargate-remote --link-file "$link"
-  cp /etc/stargate-remote/profile.json "$recovery/profile.json"
+  recovery=$(mktemp -d /root/stargate-remote-enrollment-XXXXXX)
   chmod 700 "$recovery"
+  cp /etc/stargate-remote/profile.json "$recovery/profile.json"
   chmod 600 "$recovery/profile.json"
   printf 'Enrollment recovery copy (retained if installation fails): %s\n' "$recovery"
 fi
@@ -76,10 +76,10 @@ if [ "$upgrade" = 0 ] || [ "$(cat "$backup/running")" = 1 ]; then
   /etc/init.d/stargate-remote start
   ready=0
   for attempt in 1 2 3 4 5; do
-    state=$(ubus call service list '{"name":"stargate-remote"}')
+    state=$(ubus call service list '{"name":"stargate-remote"}' 2>/dev/null || true)
     ready=1
     for instance in transport frpc sync; do
-      running=$(printf '%s\n' "$state" | jsonfilter -e "@[\"stargate-remote\"].instances.$instance.running")
+      running=$(printf '%s\n' "$state" | jsonfilter -e "@[\"stargate-remote\"].instances.$instance.running" 2>/dev/null || true)
       [ "$running" = true ] || ready=0
     done
     [ "$ready" = 0 ] || break
