@@ -354,7 +354,7 @@ function nodes.cfgvalue()
 
   local xray_bar_html = ""
   if has_xhttp then
-    local status = common.read_status_json()
+    local status = common.read_status_json(true)
     local xray_bin = tostring(status.xray_bin or "/usr/bin/xray")
     if xray_bin == "" then xray_bin = "/usr/bin/xray" end
     local xray_svc = tostring(status.xray_service or ""):lower()

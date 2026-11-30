@@ -203,14 +203,23 @@ function M.protocol_badge(node_type, security, transport)
   return tostring(node_type)
 end
 
-function M.read_status_json()
+function M.read_status_json(brief)
+  local ok_disp, dispatcher = pcall(require, "luci.dispatcher")
+  local cache_key = brief and "_stargate_status_brief" or "_stargate_status_full"
+  if ok_disp and dispatcher and type(dispatcher.context) == "table" and type(dispatcher.context[cache_key]) == "table" then
+    return dispatcher.context[cache_key]
+  end
   local ok_sys, sys = pcall(require, "luci.sys")
   local ok_json, jsonc = pcall(require, "luci.jsonc")
   if not ok_sys or not ok_json then return {} end
-  local raw = sys.exec("/usr/share/stargate/stargate.sh status 2>/dev/null")
+  local cmd = brief and "/usr/share/stargate/stargate.sh status --brief 2>/dev/null" or "/usr/share/stargate/stargate.sh status 2>/dev/null"
+  local raw = sys.exec(cmd)
   if type(raw) ~= "string" or raw == "" then return {} end
   local parsed = jsonc.parse(raw)
   if type(parsed) == "table" then
+    if ok_disp and dispatcher and type(dispatcher.context) == "table" then
+      dispatcher.context[cache_key] = parsed
+    end
     return parsed
   end
   return {}

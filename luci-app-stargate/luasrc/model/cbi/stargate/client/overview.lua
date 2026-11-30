@@ -15,7 +15,7 @@ s.anonymous = true
 local dashboard = s:option(DummyValue, "_dashboard", "")
 dashboard.rawhtml = true
 function dashboard.cfgvalue()
-  local status = common.read_status_json()
+  local status = common.read_status_json(true)
   local running = (status.service == "running") or (sys.call("/etc/init.d/stargate status >/dev/null 2>&1") == 0)
   local node_server = common.uci_get("stargate", "node", "server", "")
   local node_password = common.uci_get("stargate", "node", "password", "")

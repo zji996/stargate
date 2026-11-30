@@ -294,6 +294,8 @@ cached_singbox_version() {
 }
 
 status_json() {
+  _st_brief=0
+  [ "${1:-}" = "--brief" ] && _st_brief=1
   init_script="${STARGATE_INIT_SCRIPT:-/etc/init.d/stargate}"
   xray_init="$(xray_init_script_path)"
   load_config
@@ -338,7 +340,11 @@ status_json() {
   printf '"transparent_port":%s,' "$(json_string "$transparent_port")"
   printf '"dns_hijack":%s,' "$(bool_json "$dns_hijack")"
   printf '"dns_hijack_port":%s,' "$(json_string "$dns_hijack_port")"
-  printf '"firewall":%s,' "$(firewall_status_json)"
+  if [ "$_st_brief" = "1" ]; then
+    printf '"firewall":null,'
+  else
+    printf '"firewall":%s,' "$(firewall_status_json)"
+  fi
   printf '"socks_listen":%s,' "$(json_string "$socks_listen")"
   printf '"socks_port":%s,' "$(json_string "$socks_port")"
   printf '"http_listen":%s,' "$(json_string "$http_listen")"

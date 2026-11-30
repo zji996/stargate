@@ -78,7 +78,7 @@ case "$action" in
   start) with_runtime_lock start_local_proxy ;;
   start-transparent) with_runtime_lock start_transparent_proxy "${2:-redirect}" "${3:-}" ;;
   stop) with_runtime_lock stop_service ;;
-  status) status_json ;;
+  status) status_json "${2:-}" ;;
   firewall-apply) with_runtime_lock firewall_apply ;;
   firewall-apply-rules) with_runtime_lock firewall_apply_rules ;;
   firewall-clean) with_runtime_lock firewall_clean ;;

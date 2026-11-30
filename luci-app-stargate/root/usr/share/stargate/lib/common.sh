@@ -29,9 +29,19 @@ json_escape() {
 }
 
 json_string() {
-  printf '"'
-  printf '%s' "${1:-}" | json_escape
-  printf '"'
+  case "${1:-}" in
+    "")
+      printf '""'
+      ;;
+    *[!A-Za-z0-9_./:@\ -]*)
+      printf '"'
+      printf '%s' "$1" | json_escape
+      printf '"'
+      ;;
+    *)
+      printf '"%s"' "$1"
+      ;;
+  esac
 }
 
 bool_json() {
