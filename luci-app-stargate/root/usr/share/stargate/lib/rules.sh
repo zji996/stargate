@@ -55,11 +55,17 @@ rules_status() {
     update_last="$(awk '/^(Started|Finished) at / { line = $0 } END { print line }' "$rules_update_log_file" 2>/dev/null || true)"
   fi
   if [ -f "$rules_direct_rule_set" ]; then
-    direct_domains="$(rule_count "$rules_direct_rule_set" domain_suffix) domains"
+    direct_d="$(rule_count "$rules_direct_rule_set" domain)"
+    direct_ds="$(rule_count "$rules_direct_rule_set" domain_suffix)"
+    direct_dk="$(rule_count "$rules_direct_rule_set" domain_keyword)"
+    direct_domains="$((direct_d + direct_ds + direct_dk)) domains"
     direct_ips="$(rule_count "$rules_direct_rule_set" ip_cidr) CIDRs"
   fi
   if [ -f "$rules_proxy_rule_set" ]; then
-    proxy_domains="$(rule_count "$rules_proxy_rule_set" domain_suffix) domains"
+    proxy_d="$(rule_count "$rules_proxy_rule_set" domain)"
+    proxy_ds="$(rule_count "$rules_proxy_rule_set" domain_suffix)"
+    proxy_dk="$(rule_count "$rules_proxy_rule_set" domain_keyword)"
+    proxy_domains="$((proxy_d + proxy_ds + proxy_dk)) domains"
     proxy_ips="$(rule_count "$rules_proxy_rule_set" ip_cidr) CIDRs"
   fi
   if [ -n "$rules_geoip_direct_rule_set" ] && [ -f "$rules_geoip_direct_rule_set" ]; then
@@ -67,7 +73,13 @@ rules_status() {
   fi
   geoip_proxy_names=""
   missing_geoip_proxy=0
-  printf '%s\n' "$rules_geoip_proxy_rule_sets" | tr ', \t' '\n\n\n' | while IFS= read -r geoip_rule_set; do
+  rs_glob_was_off=0
+  case "$-" in *f*) rs_glob_was_off=1 ;; esac
+  set -f
+  rs_old_ifs="$IFS"
+  IFS='
+'
+  for geoip_rule_set in $(printf '%s\n' "$rules_geoip_proxy_rule_sets" | tr ', \t' '\n\n\n'); do
     [ -n "$geoip_rule_set" ] || continue
     if [ -f "$geoip_rule_set" ]; then
       if [ -n "$geoip_proxy_names" ]; then
@@ -78,13 +90,9 @@ rules_status() {
     else
       missing_geoip_proxy=1
     fi
-    printf '%s\t%s\n' "$geoip_proxy_names" "$missing_geoip_proxy" >"$tmp_prefix-geoip-proxy-status.$$"
   done
-  if [ -f "$tmp_prefix-geoip-proxy-status.$$" ]; then
-    geoip_proxy_names="$(awk -F '\t' 'END { print $1 }' "$tmp_prefix-geoip-proxy-status.$$")"
-    missing_geoip_proxy="$(awk -F '\t' 'END { print $2 }' "$tmp_prefix-geoip-proxy-status.$$")"
-    rm -f "$tmp_prefix-geoip-proxy-status.$$"
-  fi
+  IFS="$rs_old_ifs"
+  [ "$rs_glob_was_off" = 1 ] || set +f
   if [ -n "$geoip_proxy_names" ]; then
     geoip_proxy="$geoip_proxy_names"
     [ "$missing_geoip_proxy" = "1" ] && geoip_proxy="$geoip_proxy (partial)"
@@ -141,11 +149,11 @@ is_ipv4() {
 }
 
 is_ip_address() {
-  is_ipv4 "$1" || { printf '%s' "$1" | grep -q ':' && printf '%s' "$1" | grep -Eq '^[0-9a-f:]+$'; }
+  is_ipv4 "$1" || { printf '%s' "$1" | grep -q ':' && printf '%s' "$1" | grep -Eq '^[0-9A-Fa-f:]+$'; }
 }
 
 is_private_address() {
-  target="$1"
+  target="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
   if is_ipv4 "$target"; then
     printf '%s\n' "$target" | awk -F. '
       $1 == 0 || $1 == 10 || $1 == 127 { exit 0 }
@@ -159,7 +167,10 @@ is_private_address() {
     return "$?"
   fi
   case "$target" in
-    ::1|fc*:*|fd*:*|fe80:*) return 0 ;;
+    ::|::0|0:0:0:0:0:0:0:0|::1|0:0:0:0:0:0:0:1) return 0 ;;
+    fc*:*|fd*:*) return 0 ;;
+    fe8*:*|fe9*:*|fea*:*|feb*:*) return 0 ;;
+    ff*:*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -273,18 +284,51 @@ rule_set_domain_match() {
   file="$1"
   target="$2"
   [ -f "$file" ] || return 1
-  candidate="$target"
-  while [ -n "$candidate" ]; do
-    if grep -Fq "\"$candidate\"" "$file"; then
-      printf 'domain_suffix:%s\n' "$candidate"
-      return 0
-    fi
-    case "$candidate" in
-      *.*) candidate="${candidate#*.}" ;;
-      *) break ;;
-    esac
-  done
-  return 1
+  awk -v target="$(printf '%s' "$target" | tr 'A-Z' 'a-z')" '
+    function suffix_match(dom, suf) {
+      return dom == suf || (length(dom) > length(suf) && substr(dom, length(dom) - length(suf), 1) == "." && substr(dom, length(dom) - length(suf) + 1) == suf)
+    }
+    function check_line(field, line, val) {
+      while (match(line, /"[^"]+"/)) {
+        val = tolower(substr(line, RSTART + 1, RLENGTH - 2))
+        line = substr(line, RSTART + RLENGTH)
+        if (field == "domain" && target == val) {
+          print "domain:" val
+          found = 1
+          exit 0
+        } else if (field == "domain_suffix" && suffix_match(target, val)) {
+          print "domain_suffix:" val
+          found = 1
+          exit 0
+        } else if (field == "domain_keyword" && val != "" && index(target, val) > 0) {
+          print "domain_keyword:" val
+          found = 1
+          exit 0
+        }
+      }
+    }
+    {
+      line = $0
+      if (match(line, /"(domain|domain_suffix|domain_keyword|ip_cidr)"[[:space:]]*:[[:space:]]*\[/)) {
+        key_str = substr(line, RSTART + 1, RLENGTH - 1)
+        sub(/".*/, "", key_str)
+        cur_field = key_str
+        line = substr(line, RSTART + RLENGTH)
+      }
+      if (cur_field == "domain" || cur_field == "domain_suffix" || cur_field == "domain_keyword") {
+        end_pos = index(line, "]")
+        if (end_pos > 0) {
+          check_line(cur_field, substr(line, 1, end_pos - 1))
+          cur_field = ""
+        } else {
+          check_line(cur_field, line)
+        }
+      } else if (cur_field != "") {
+        if (index(line, "]") > 0) cur_field = ""
+      }
+    }
+    END { exit found ? 0 : 1 }
+  ' "$file"
 }
 
 rule_set_ip_match() {

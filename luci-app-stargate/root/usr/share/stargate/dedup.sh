@@ -87,8 +87,12 @@ reverse_auth_path() { printf '%s/%s' "$dedup_ca_dir" "$reverse_auth_name"; }
 write_list() {
   wl_path=$1 wl_mode=$2
   shift 2
+  wl_glob_was_off=0
+  case "$-" in *f*) wl_glob_was_off=1 ;; esac
+  set -f
   # shellcheck disable=SC2086
   wl_content="$(printf '%s\n' $*)"
+  [ "$wl_glob_was_off" = 1 ] || set +f
   if [ -f "$wl_path" ] && [ "$(cat "$wl_path")" = "$wl_content" ]; then
     # Same content, same access: nothing to replace.
     chmod "$wl_mode" "$wl_path" 2>/dev/null || true
@@ -359,7 +363,11 @@ restore_reverse() {
       *) reverse_file="$reverse_auth_before" ;;
     esac
     if [ -f "$reverse_backup/$reverse_saved" ]; then
-      cp -p "$reverse_backup/$reverse_saved" "$reverse_file" || return 1
+      reverse_tmp="$reverse_file.restore.$$"
+      cp -p "$reverse_backup/$reverse_saved" "$reverse_tmp" && mv -f "$reverse_tmp" "$reverse_file" || {
+        rm -f "$reverse_tmp"
+        return 1
+      }
     else
       rm -f "$reverse_file" || return 1
     fi
@@ -438,8 +446,20 @@ dedup_reverse() {
   write_list "$(reverse_origins_path)" 0644 "$reverse_next" ||
     die "cannot write $(reverse_origins_path)"
   if [ "$reverse_front_running" = 1 ]; then
-    reverse_reloaded=1
-    "$dedup_init" reload || die 'the front did not take the new list'
+    if reverse_reload_err="$("$dedup_init" reload 2>&1)"; then
+      reverse_reloaded=1
+    else
+      [ -z "$reverse_reload_err" ] || printf '%s\n' "$reverse_reload_err" >&2
+      case "$reverse_reload_err" in
+        *'no running front reads the reverse lists'*)
+          reverse_reloaded=0
+          ;;
+        *)
+          reverse_reloaded=1
+          ;;
+      esac
+      die 'the front did not take the new list'
+    fi
   fi
   rm -rf "$reverse_backup"
   echo "reverse origins: $reverse_next"
@@ -471,16 +491,21 @@ dedup_status() {
     reverse_requests reverse_direct reverse_refused; do
     printf '%s: %s\n' "$key" "$(jsonfilter -s "$stats" -e "@.$key" 2>/dev/null || echo 0)"
   done
-  printf 'lanes: %s\n' "$(jsonfilter -s "$stats" -e '@.lanes' 2>/dev/null)"
+  printf 'lanes: %s\n' "$(jsonfilter -s "$stats" -e '@.lanes' 2>/dev/null || true)"
 }
 
 action="${1:-}"
 [ "$#" -eq 0 ] || shift
 case "$action" in
-  on) switch_transaction dedup_on "$@" ;;
-  off) switch_transaction dedup_off ;;
-  configure) switch_transaction dedup_configure "$@" ;;
-  reverse) reverse_command "$@" ;;
+  on) with_runtime_lock switch_transaction dedup_on "$@" ;;
+  off) with_runtime_lock switch_transaction dedup_off ;;
+  configure) with_runtime_lock switch_transaction dedup_configure "$@" ;;
+  reverse)
+    case "${1:-}" in
+      add|remove) with_runtime_lock reverse_command "$@" ;;
+      *) reverse_command "$@" ;;
+    esac
+    ;;
   status) dedup_status ;;
   ca) cat "$dedup_ca_dir/ca.pem" ;;
   front) print_front ;;

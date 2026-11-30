@@ -14,13 +14,20 @@ for name in direct proxy; do
   printf '{"version":3,"rules":[]}\n' > "$test_dir/$name.json"
   : > "$test_dir/$name.srs"
 done
-firewall_dns_ipv6_address() { printf fd00::1; }
+v6_addr_case="fd00::1"
+firewall_dns_ipv6_address() { printf '%s' "$v6_addr_case"; }
 uci_get() {
   case "$1.$2" in
+    global.log_level) printf '%s' "${log_level_case:-warn}" ;;
+    dns.strategy) printf '%s' "${dns_strategy_case:-prefer_ipv4}" ;;
     rules.mode) printf '%s' "$test_mode" ;;
     node.server) printf node.example ;;
+    node.server_port) printf '%s' "${node_port_case:-443}" ;;
     node.password) printf test-only ;;
+    inbound.socks_listen) printf '%s' "${socks_listen_case:-127.0.0.1}" ;;
     inbound.transparent_proxy) printf 1 ;;
+    inbound.netbird_proxy) printf '%s' "${netbird_proxy_case:-1}" ;;
+    inbound.netbird_interface) printf '%s' "${netbird_iface_case-wt0}" ;;
     rules.direct_rule_set) printf '%s/direct.json' "$test_dir" ;;
     rules.proxy_rule_set) printf '%s/proxy.json' "$test_dir" ;;
     rules.geoip_direct_rule_set|rules.geoip_proxy_rule_sets) printf '' ;;
@@ -48,13 +55,22 @@ uci_get() {
     node_us.socks_port) printf 10828 ;;
     node_us.http_port) printf 10829 ;;
     node_us.listen) printf '%s' "${listen_case:-0.0.0.0}" ;;
-    # Same server/port/password as the active node: must reuse anytls-out.
+    # Same server/port/password/sni/insecure as the active node: must reuse anytls-out.
     node_main.type) printf anytls ;;
     node_main.server) printf node.example ;;
     node_main.server_port) printf 443 ;;
     node_main.password) printf test-only ;;
     node_main.enable_port) printf 1 ;;
     node_main.socks_port) printf '%s' "${conflict_case:-10838}" ;;
+    # Hyphenated id + same server/port/password as active node but different SNI: must get its own outbound.
+    node-tls.type) printf anytls ;;
+    node-tls.server) printf node.example ;;
+    node-tls.server_port) printf 443 ;;
+    node-tls.password) printf test-only ;;
+    node-tls.sni) printf custom-sni.example ;;
+    node-tls.insecure) printf 0 ;;
+    node-tls.enable_port) printf '%s' "${tls_aux_case:-0}" ;;
+    node-tls.socks_port) printf 10848 ;;
     # Dedicated port disabled: no inbound, no outbound, no rules.
     node_off.type) printf anytls ;;
     node_off.server) printf off.example.com ;;
@@ -69,7 +85,7 @@ uci_get() {
 }
 uci() {
   if [ "$1" = "-q" ] && [ "$2" = "show" ] && [ "$3" = "stargate" ]; then
-    printf 'stargate.node_jp=node_item\nstargate.node_jp.server=jp.example.com\nstargate.node_us=node_item\nstargate.node_main=node_item\nstargate.node_off=node_item\nstargate.@node_item[0]=node_item\n'
+    printf 'stargate.node_jp=node_item\nstargate.node_jp.server=jp.example.com\nstargate.node_us=node_item\nstargate.node_main=node_item\nstargate.node-tls=node_item\nstargate.node_off=node_item\nstargate.@node_item[0]=node_item\n'
     return 0
   fi
   return 1
@@ -101,4 +117,100 @@ fi
 grep -q "IPv4 or IPv6" "$test_dir/listen.err"
 # IPv6 listen addresses are accepted.
 listen_case=:: generate_config >/dev/null
+
+# Main node port, listen addresses, log_level, and dns_strategy must be validated.
+if (node_port_case=0 generate_config >/dev/null 2>&1); then echo "accepted node_port=0" >&2; exit 1; fi
+if (socks_listen_case='1.2.3.4.' generate_config >/dev/null 2>&1); then echo "accepted invalid socks_listen" >&2; exit 1; fi
+if (log_level_case='verbose' generate_config >/dev/null 2>&1); then echo "accepted invalid log_level" >&2; exit 1; fi
+if (dns_strategy_case='bad' generate_config >/dev/null 2>&1); then echo "accepted invalid dns_strategy" >&2; exit 1; fi
+
+# netbird_proxy=0 must not require a non-empty netbird_interface.
+netbird_proxy_case=0 netbird_iface_case='' generate_config >/dev/null
+
+# Hyphenated aux node with different SNI/insecure must get its own outbound and not reuse anytls-out.
+tls_aux_json="$(tls_aux_case=1 generate_config)"
+python3 - "$tls_aux_json" <<'PY'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+inbounds = {i["tag"] for i in cfg["inbounds"]}
+outbounds = {o["tag"]: o for o in cfg["outbounds"]}
+assert "in-socks-node-tls" in inbounds, inbounds
+assert "out-node-node-tls" in outbounds, outbounds
+assert outbounds["out-node-node-tls"]["tls"]["server_name"] == "custom-sni.example"
+assert outbounds["out-node-node-tls"]["tls"]["insecure"] is False
+PY
+
+# Pure IPv4 environment (no dns_ipv6_address): must NOT emit dangling dns6-in reference in route rules.
+v4_only_json="$(
+  load_config() {
+    work_dir="$test_dir"
+    config_file="$test_dir/config.json"
+    next_file="$config_file.next"
+    backup_file="$config_file.bak"
+    singbox_bin=/nonexistent
+    log_level=warn
+    socks_listen=127.0.0.1; socks_port=10808
+    http_listen=127.0.0.1; http_port=10809
+    transparent_proxy=1; transparent_mode=redirect; transparent_listen=0.0.0.0; transparent_port=12345
+    netbird_proxy=0; netbird_interface=''
+    node_type=anytls; node_server=node.example; node_port=443; node_password=test-only; node_sni=''; node_insecure=1
+    aux_node_ids=''
+    dns_mode=tcp_doh; dns_final=direct-dns; dns_strategy=prefer_ipv4
+    dns_local_preset=alidns_tcp; dns_local_server=223.5.5.5; dns_local_type=tcp; dns_local_path=/dns-query
+    dns_remote_preset=google_doh; dns_remote_server=dns.google; dns_remote_type=https; dns_remote_path=/dns-query; dns_remote_detour=anytls-out
+    dns_hijack=1; dns_hijack_port=1053; dns_lan_port=53
+    dns_ipv6_address=''
+    rules_mode=blacklist; rules_default_outbound=direct; rules_source=loyalsoldier
+    rules_direct_rule_set="$test_dir/direct.json"; rules_proxy_rule_set="$test_dir/proxy.json"
+    rules_geoip_direct_rule_set=''; rules_geoip_proxy_rule_sets=''; rules_geoip_proxy_extra_cidrs=''
+    rules_custom_direct_domains=''; rules_custom_proxy_domains=''; rules_custom_direct_ips=''; rules_custom_proxy_ips=''
+    rules_private_direct=1; rules_block_quic=1; rules_block_stun=1
+    backup_on_apply=1; allow_proxy_conflict=0; lan_ipv6_policy=keep
+  }
+  validate_config() { return 0; }
+  generate_config
+)"
+python3 - "$v4_only_json" <<'PY'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+inbound_tags = {i["tag"] for i in cfg["inbounds"]}
+assert "dns-in" in inbound_tags
+assert "dns6-in" not in inbound_tags
+hijack = [r for r in cfg["route"]["rules"] if r.get("action") == "hijack-dns"]
+assert hijack == [{"inbound": ["dns-in"], "action": "hijack-dns"}], hijack
+for r in cfg["route"]["rules"]:
+    for tag in r.get("inbound", []):
+        assert tag in inbound_tags, tag
+PY
+
+# rules.sh: field-accurate rule_set_domain_match and IPv6 private range coverage.
+cat >"$test_dir/field-match.json" <<'EOF'
+{
+  "version": 3,
+  "rules": [
+    {
+      "domain": ["exact.example.com"],
+      "domain_suffix": ["suffix.example.org"],
+      "domain_keyword": ["kwtoken"],
+      "ip_cidr": ["198.51.100.0/24"]
+    }
+  ]
+}
+EOF
+[ "$(rule_set_domain_match "$test_dir/field-match.json" "exact.example.com")" = "domain:exact.example.com" ]
+if rule_set_domain_match "$test_dir/field-match.json" "sub.exact.example.com" >/dev/null 2>&1; then
+  echo "exact domain matched subdomain" >&2; exit 1
+fi
+[ "$(rule_set_domain_match "$test_dir/field-match.json" "a.suffix.example.org")" = "domain_suffix:suffix.example.org" ]
+[ "$(rule_set_domain_match "$test_dir/field-match.json" "my-kwtoken-site.net")" = "domain_keyword:kwtoken" ]
+if rule_set_domain_match "$test_dir/field-match.json" "198.51.100.0/24" >/dev/null 2>&1; then
+  echo "domain matcher matched ip_cidr field" >&2; exit 1
+fi
+for priv6 in '::' '::1' 'fc00::1' 'fd12::1' 'fe80::1' 'fe90::1' 'fea0::1' 'febf::1' 'ff02::1'; do
+  is_private_address "$priv6" || { echo "IPv6 private address not detected: $priv6" >&2; exit 1; }
+done
+if is_private_address "2001:4860:4860::8888"; then
+  echo "public IPv6 misclassified as private" >&2; exit 1
+fi
+
 python3 "$repo_dir/tests/routing.py" "$test_dir"

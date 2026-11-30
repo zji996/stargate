@@ -78,9 +78,10 @@ write_inbounds() {
     fi
   fi
   for aux_id in ${aux_node_ids:-}; do
-    eval "aux_socks=\${aux_socks_port_$aux_id:-}"
-    eval "aux_http=\${aux_http_port_$aux_id:-}"
-    eval "aux_listen=\${aux_listen_$aux_id:-0.0.0.0}"
+    aux_key="$(aux_var_key "$aux_id")"
+    eval "aux_socks=\${aux_socks_port_$aux_key:-}"
+    eval "aux_http=\${aux_http_port_$aux_key:-}"
+    eval "aux_listen=\${aux_listen_$aux_key:-0.0.0.0}"
     esc_aux_listen="$(printf '%s' "$aux_listen" | json_escape)"
     if [ -n "$aux_socks" ]; then
       printf ',\n'
@@ -107,8 +108,9 @@ write_inbounds() {
 
 # JSON list of the dedicated inbound tags of one node, e.g. "in-socks-x", "in-http-x".
 aux_inbound_tags() {
-  eval "tags_socks=\${aux_socks_port_$1:-}"
-  eval "tags_http=\${aux_http_port_$1:-}"
+  _ait_key="$(aux_var_key "$1")"
+  eval "tags_socks=\${aux_socks_port_$_ait_key:-}"
+  eval "tags_http=\${aux_http_port_$_ait_key:-}"
   tags=""
   [ -z "$tags_socks" ] || tags="\"in-socks-$1\""
   if [ -n "$tags_http" ]; then
@@ -120,7 +122,8 @@ aux_inbound_tags() {
 
 # Outbound tag used by one dedicated-port node; anytls-out when it is the active node.
 aux_outbound_tag() {
-  eval "printf '%s' \"\${aux_outbound_$1:-out-node-$1}\""
+  _aot_key="$(aux_var_key "$1")"
+  eval "printf '%s' \"\${aux_outbound_$_aot_key:-out-node-$1}\""
 }
 
 # Nodes that need their own inbound-scoped route rules. A node mapped to
@@ -199,38 +202,38 @@ load_dedup_config() {
 # Checks the options the front itself takes; used_ports, if set by
 # validate_config, also rules out the ports Stargate listens on.
 validate_dedup_config() {
-  validate_port_value "$dedup_port" "dedup port" || exit 1
-  [ "$dedup_port" -le 65533 ] || { echo "dedup port must leave two ports above it" >&2; exit 1; }
+  validate_port_value "$dedup_port" "dedup port" || return 1
+  [ "$dedup_port" -le 65533 ] || { echo "dedup port must leave two ports above it" >&2; return 1; }
   for dl_p in "$dedup_port" $((dedup_port + 1)) $((dedup_port + 2)); do
     for dl_used in ${used_ports:-}; do
-      [ "$dl_used" != "$dl_p" ] || { echo "dedup port $dl_p conflicts with another Stargate port" >&2; exit 1; }
+      [ "$dl_used" != "$dl_p" ] || { echo "dedup port $dl_p conflicts with another Stargate port" >&2; return 1; }
     done
   done
   case "$dedup_memory_mib" in
-    ''|*[!0-9]*) echo "dedup memory_mib must be numeric" >&2; exit 1 ;;
+    ''|*[!0-9]*) echo "dedup memory_mib must be numeric" >&2; return 1 ;;
   esac
-  [ "$dedup_memory_mib" -ge 100 ] || { echo "dedup memory_mib must be at least 100" >&2; exit 1; }
+  [ "$dedup_memory_mib" -ge 100 ] || { echo "dedup memory_mib must be at least 100" >&2; return 1; }
   case "$dedup_index_mib" in
     '') ;;
-    *[!0-9]*) echo "dedup index_mib must be numeric" >&2; exit 1 ;;
-    *) [ "$dedup_index_mib" -ge 16 ] || { echo "dedup index_mib must be at least 16" >&2; exit 1; } ;;
+    *[!0-9]*) echo "dedup index_mib must be numeric" >&2; return 1 ;;
+    *) [ "$dedup_index_mib" -ge 16 ] || { echo "dedup index_mib must be at least 16" >&2; return 1; } ;;
   esac
-  case "$dedup_compress" in auto|huffman|off) ;; *) echo "unsupported dedup compress: $dedup_compress" >&2; exit 1 ;; esac
-  [ -n "$dedup_domains" ] || { echo "dedup domains are required" >&2; exit 1; }
+  case "$dedup_compress" in auto|huffman|off) ;; *) echo "unsupported dedup compress: $dedup_compress" >&2; return 1 ;; esac
+  [ -n "$dedup_domains" ] || { echo "dedup domains are required" >&2; return 1; }
   for dl_domain in $dedup_domains; do
     printf '%s\n' "$dl_domain" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || {
       echo "invalid dedup domain: $dl_domain" >&2
-      exit 1
+      return 1
     }
   done
   for dl_device in $dedup_devices; do
     printf '%s\n' "$dl_device" | grep -Eq '^[0-9A-Fa-f:.]+(/[0-9]{1,3})?$' || {
       echo "invalid dedup device (want an IP or CIDR): $dl_device" >&2
-      exit 1
+      return 1
     }
   done
   [ "$dedup_enabled" != 1 ] || [ -n "$dedup_targets" ] || {
-    echo "dedup targets are required (use off to disable)" >&2; exit 1
+    echo "dedup targets are required (use off to disable)" >&2; return 1
   }
   for dl_target in $dedup_targets; do
     dl_allowed=0
@@ -239,43 +242,62 @@ validate_dedup_config() {
     done
     printf '%s\n' "$dl_target" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$' && [ "$dl_allowed" = 1 ] || {
       echo "dedup target must be within the CA domains: $dl_target" >&2
-      exit 1
+      return 1
     }
   done
   # The reverse entry: a plain listener, hosts it may forward to, and the
   # devices it accepts. Nothing is checked while it is off, so an unused option
   # cannot stop Stargate from generating its own config.
   if [ -n "$dedup_reverse_listen" ]; then
-    dl_reverse_host="${dedup_reverse_listen%:*}"
-    dl_reverse_port="${dedup_reverse_listen##*:}"
-    [ "$dl_reverse_host" != "$dedup_reverse_listen" ] || {
-      echo "reverse_listen must be an address and a port, e.g. 10.0.0.1:10863" >&2
-      exit 1
-    }
-    validate_listen_address "$dl_reverse_host" "reverse listen address" || exit 1
-    validate_port_value "$dl_reverse_port" "reverse listen port" || exit 1
+    case "$dedup_reverse_listen" in
+      \[*\]:*)
+        dl_reverse_host="${dedup_reverse_listen#\[}"
+        dl_reverse_host="${dl_reverse_host%%\]*}"
+        dl_reverse_port="${dedup_reverse_listen##*:}"
+        [ "[$dl_reverse_host]:$dl_reverse_port" = "$dedup_reverse_listen" ] || {
+          echo "reverse_listen must be an address and a port, e.g. [::1]:10863" >&2
+          return 1
+        }
+        ;;
+      *:*)
+        dl_reverse_host="${dedup_reverse_listen%:*}"
+        dl_reverse_port="${dedup_reverse_listen##*:}"
+        case "$dl_reverse_host" in
+          *:*)
+            echo "IPv6 reverse_listen must be bracketed, e.g. [::1]:10863" >&2
+            return 1
+            ;;
+        esac
+        ;;
+      *)
+        echo "reverse_listen must be an address and a port, e.g. 10.0.0.1:10863" >&2
+        return 1
+        ;;
+    esac
+    validate_listen_address "$dl_reverse_host" "reverse listen address" || return 1
+    validate_port_value "$dl_reverse_port" "reverse listen port" || return 1
     for dl_p in "$dedup_port" $((dedup_port + 1)) $((dedup_port + 2)); do
       [ "$dl_p" != "$dl_reverse_port" ] || {
         echo "reverse listen port $dl_reverse_port conflicts with the dedup ports" >&2
-        exit 1
+        return 1
       }
     done
     for dl_used in ${used_ports:-}; do
       [ "$dl_used" != "$dl_reverse_port" ] || {
         echo "reverse listen port $dl_reverse_port conflicts with another Stargate port" >&2
-        exit 1
+        return 1
       }
     done
     # Forwarded hosts are plain names: they are not signed by the CA, so any
     # name works and a new one needs no rotation.
     [ -n "$dedup_reverse_origins" ] || {
       echo "reverse_origins are required while reverse_listen is set" >&2
-      exit 1
+      return 1
     }
     for dl_origin in $dedup_reverse_origins; do
       printf '%s\n' "$dl_origin" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || {
         echo "invalid reverse origin (want a host name): $dl_origin" >&2
-        exit 1
+        return 1
       }
     done
   fi
@@ -310,7 +332,7 @@ json_words() {
   dl_out=""
   for dl_word in $1; do
     [ -z "$dl_out" ] || dl_out="$dl_out, "
-    dl_out="$dl_out\"$dl_word\""
+    dl_out="$dl_out$(json_string "$dl_word")"
   done
   printf '%s' "$dl_out"
 }
@@ -345,6 +367,12 @@ write_dedup_route_rules() {
     [ -n "$dl_inbounds" ] || continue
     add_rule "{ \"inbound\": [$dl_inbounds], $dl_match, \"outbound\": \"dedup-out-$dl_lane\" }"
   done
+}
+
+# Count non-empty entries in rules_geoip_proxy_rule_sets using the exact same
+# delimiter splitting as write_rule_sets, without pathname expansion.
+geoip_proxy_rule_set_count() {
+  printf '%s\n' "$rules_geoip_proxy_rule_sets" | tr ', \t' '\n\n\n' | awk 'NF { c++ } END { printf "%d", c + 0 }'
 }
 
 write_rule_sets() {
@@ -408,6 +436,7 @@ write_user_ip_rules() {
 }
 
 write_base_route_rules() {
+  geoip_proxy_count="$(geoip_proxy_rule_set_count)"
   # Dedicated inbounds first so proxy hits bind to their own node before the
   # unscoped main rules below catch them.
   for aux_id in $(aux_route_ids); do
@@ -415,7 +444,7 @@ write_base_route_rules() {
     add_aux_inline_rule "$aux_id" ip "$rules_geoip_proxy_extra_cidrs"
     add_aux_rule "$aux_id" "\"rule_set\": \"proxy\", \"outbound\": \"$aux_out\" }"
     geoip_index=1
-    for geoip_proxy_rule_set in $(printf '%s' "$rules_geoip_proxy_rule_sets" | tr ',' ' '); do
+    while [ "$geoip_index" -le "$geoip_proxy_count" ]; do
       add_aux_rule "$aux_id" "\"rule_set\": \"geoip-proxy-$geoip_index\", \"outbound\": \"$aux_out\" }"
       geoip_index=$((geoip_index + 1))
     done
@@ -425,7 +454,7 @@ write_base_route_rules() {
   [ -z "$custom_rule" ] || add_rule "$custom_rule"
   add_rule '{ "rule_set": "proxy", "outbound": "anytls-out" }'
   geoip_index=1
-  for geoip_proxy_rule_set in $(printf '%s' "$rules_geoip_proxy_rule_sets" | tr ',' ' '); do
+  while [ "$geoip_index" -le "$geoip_proxy_count" ]; do
     add_rule "{ \"rule_set\": \"geoip-proxy-$geoip_index\", \"outbound\": \"anytls-out\" }"
     geoip_index=$((geoip_index + 1))
   done
@@ -441,7 +470,11 @@ write_route_rules() {
   if [ "$transparent_proxy" = "1" ]; then
     add_rule '{ "inbound": ["transparent-in"], "action": "sniff", "sniffer": ["tls", "http"], "timeout": "500ms" }'
     if [ "$dns_hijack" = "1" ]; then
-      add_rule '{ "inbound": ["dns-in", "dns6-in"], "action": "hijack-dns" }'
+      if [ -n "$dns_ipv6_address" ]; then
+        add_rule '{ "inbound": ["dns-in", "dns6-in"], "action": "hijack-dns" }'
+      else
+        add_rule '{ "inbound": ["dns-in"], "action": "hijack-dns" }'
+      fi
     fi
   fi
   write_dedup_route_rules
@@ -490,12 +523,12 @@ write_route_rules() {
 }
 
 generate_config() {
-  load_config
-  validate_config
-  load_dedup_config
-  [ -z "$dedup_lanes" ] || validate_dedup_config
-  mkdir -p "$work_dir"
-  lan_domain_match="$(write_lan_domain_match)"
+  load_config || return 1
+  validate_config || return 1
+  load_dedup_config || return 1
+  [ -z "$dedup_lanes" ] || validate_dedup_config || return 1
+  mkdir -p "$work_dir" || return 1
+  lan_domain_match="$(write_lan_domain_match)" || return 1
 
   esc_server="$(printf '%s' "$node_server" | json_escape)"
   esc_password="$(printf '%s' "$node_password" | json_escape)"
@@ -559,11 +592,12 @@ EOF
     }
 EOF
     for aux_id in $(aux_route_ids); do
-      eval "aux_server=\${aux_server_$aux_id:-}"
-      eval "aux_port=\${aux_port_$aux_id:-443}"
-      eval "aux_password=\${aux_password_$aux_id:-}"
-      eval "aux_sni=\${aux_sni_$aux_id:-}"
-      eval "aux_insecure=\${aux_insecure_$aux_id:-1}"
+      aux_key="$(aux_var_key "$aux_id")"
+      eval "aux_server=\${aux_server_$aux_key:-}"
+      eval "aux_port=\${aux_port_$aux_key:-443}"
+      eval "aux_password=\${aux_password_$aux_key:-}"
+      eval "aux_sni=\${aux_sni_$aux_key:-}"
+      eval "aux_insecure=\${aux_insecure_$aux_key:-1}"
       esc_aux_server="$(printf '%s' "$aux_server" | json_escape)"
       esc_aux_password="$(printf '%s' "$aux_password" | json_escape)"
       esc_aux_sni="$(printf '%s' "$aux_sni" | json_escape)"
@@ -611,37 +645,46 @@ EOF
   }
 }
 EOF
-  } >"$next_file"
+  } >"$next_file" || {
+    rm -f "$next_file"
+    return 1
+  }
   echo "$next_file"
 }
 
 check_next() {
   [ -x "$singbox_bin" ] || {
     echo "sing-box not found: $singbox_bin" >&2
-    exit 1
+    return 1
   }
-  "$singbox_bin" check -c "$next_file"
+  "$singbox_bin" check -c "$next_file" || return 1
 }
 
 apply_config() {
-  load_config
-  generated="$(generate_config)"
+  load_config || return 1
+  generated="$(generate_config)" || return 1
   next_file="$generated"
-  check_next
+  check_next || {
+    rm -f "$next_file"
+    return 1
+  }
   if [ -f "$config_file" ] && cmp -s "$next_file" "$config_file"; then
     rm -f "$next_file"
     echo "config unchanged: $config_file"
     return 0
   fi
   if [ "$backup_on_apply" = "1" ] && [ -f "$config_file" ]; then
-    cp -a "$config_file" "$backup_file"
+    cp -a "$config_file" "$backup_file" || {
+      rm -f "$next_file"
+      return 1
+    }
   fi
-  mv "$next_file" "$config_file"
+  mv "$next_file" "$config_file" || return 1
   echo "config applied: $config_file"
 }
 
 restore_backup_config() {
-  load_config
+  load_config || return 1
   [ -f "$backup_file" ] || {
     echo "no backup config found: $backup_file" >&2
     return 1
@@ -650,34 +693,62 @@ restore_backup_config() {
     echo "sing-box not found: $singbox_bin" >&2
     return 1
   }
-  "$singbox_bin" check -c "$backup_file"
+  "$singbox_bin" check -c "$backup_file" || return 1
   if [ -f "$config_file" ]; then
-    cp -a "$config_file" "$config_file.rollback_from"
+    cp -a "$config_file" "$config_file.rollback_from" || return 1
   fi
-  cp -a "$backup_file" "$config_file"
+  cp -a "$backup_file" "$config_file" || return 1
   echo "rolled back config: $backup_file -> $config_file"
 }
 
 rollback_config() {
-  restore_backup_config
+  init_script="${STARGATE_INIT_SCRIPT:-/etc/init.d/stargate}"
+  restore_backup_config || return 1
   if pgrep -af "sing-box run -c" 2>/dev/null | grep -F -- "$config_file" >/dev/null 2>&1; then
-    STARGATE_CONFIG_READY=1 /etc/init.d/stargate restart
+    STARGATE_CONFIG_READY=1 "$init_script" restart || return 1
     echo "service restarted with backup config"
   else
     echo "service is not running; backup config restored"
   fi
 }
 
+# Brief liveness verification after procd async start/restart: if sing-box
+# exits immediately (port conflict, runtime error), trigger rollback instead
+# of reporting success and leaving traffic blackholed.
+verify_service_alive() {
+  [ "${STARGATE_SKIP_LIVENESS_CHECK:-0}" != "1" ] || return 0
+  init_script="${STARGATE_INIT_SCRIPT:-/etc/init.d/stargate}"
+  delay="${STARGATE_LIVENESS_DELAY:-1}"
+  case "$delay" in ''|*[!0-9]*) delay=1 ;; esac
+  if [ "$delay" -gt 0 ]; then
+    sleep "$delay"
+  fi
+  if ! "$init_script" status >/dev/null 2>&1; then
+    return 1
+  fi
+  if [ "$init_script" = "/etc/init.d/stargate" ] && [ -f /etc/rc.common ] && command -v pgrep >/dev/null 2>&1; then
+    if pgrep -af "sing-box run -c" 2>/dev/null | grep -F -- "$config_file" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+    "$init_script" status >/dev/null 2>&1 &&
+      pgrep -af "sing-box run -c" 2>/dev/null | grep -F -- "$config_file" >/dev/null 2>&1 || return 1
+  fi
+  return 0
+}
+
 restart_service_with_rollback() {
-  if /etc/init.d/stargate status >/dev/null 2>&1; then
-    restart_output="$(STARGATE_CONFIG_READY=1 /etc/init.d/stargate restart 2>&1)" && {
+  init_script="${STARGATE_INIT_SCRIPT:-/etc/init.d/stargate}"
+  restart_output=""
+  if "$init_script" status >/dev/null 2>&1; then
+    if restart_output="$(STARGATE_CONFIG_READY=1 "$init_script" restart 2>&1)" && verify_service_alive; then
       [ -z "$restart_output" ] || printf '%s\n' "$restart_output"
       echo "service restarted"
       return 0
-    }
+    fi
   else
-    /etc/init.d/stargate stop >/dev/null 2>&1 || true
-    if STARGATE_CONFIG_READY=1 /etc/init.d/stargate start; then
+    "$init_script" stop >/dev/null 2>&1 || true
+    if STARGATE_CONFIG_READY=1 "$init_script" start && verify_service_alive; then
       echo "service started"
       return 0
     fi
@@ -689,16 +760,17 @@ restart_service_with_rollback() {
 
   echo "service restart failed; trying rollback" >&2
   restore_backup_config || return 1
-  if /etc/init.d/stargate status >/dev/null 2>&1; then
-    STARGATE_CONFIG_READY=1 /etc/init.d/stargate restart
-    echo "service restarted"
-    return 0
-  fi
-
-  /etc/init.d/stargate stop >/dev/null 2>&1 || true
-  if STARGATE_CONFIG_READY=1 /etc/init.d/stargate start; then
-    echo "rollback applied and service started"
-    return 0
+  if "$init_script" status >/dev/null 2>&1; then
+    if STARGATE_CONFIG_READY=1 "$init_script" restart && verify_service_alive; then
+      echo "service restart failed; rolled back to previous config" >&2
+      return 1
+    fi
+  else
+    "$init_script" stop >/dev/null 2>&1 || true
+    if STARGATE_CONFIG_READY=1 "$init_script" start && verify_service_alive; then
+      echo "service start failed; rolled back to previous config" >&2
+      return 1
+    fi
   fi
 
   echo "service restart still failed after rollback" >&2

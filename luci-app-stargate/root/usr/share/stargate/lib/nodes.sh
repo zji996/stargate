@@ -8,6 +8,10 @@ new_node_id() {
   printf 'node_%s' "$id"
 }
 
+tsv_sanitize() {
+  printf '%s' "${1:-}" | tr '\t\r\n' '   '
+}
+
 validate_node_fields() {
   [ "${node_type:-anytls}" = "anytls" ] || {
     echo "only anytls node is supported in this version" >&2
@@ -51,6 +55,7 @@ check_dedicated_port_conflicts() {
   candidate_socks="$2"
   candidate_http="$3"
   replaced_id="${4:-}"
+  uci_cache_load
   nl='
 '
   # One "port|label" entry per line; labels may contain spaces.
@@ -154,7 +159,7 @@ parse_anytls_link() {
   case "$rest" in
     *@*)
       userinfo="${rest%@*}"
-      hostport="${rest#*@}"
+      hostport="${rest##*@}"
       hostport="${hostport%%/*}"
       ;;
   esac
@@ -228,17 +233,17 @@ node_update() {
 }
 
 node_list() {
+  uci_cache_load
   active_server="$(uci_get node server '')"
   active_port="$(uci_get node server_port '')"
-  if [ -n "${UCI_CONFIG_DIR:-}" ]; then
-    uci -q -c "$UCI_CONFIG_DIR" show "$app" 2>/dev/null
-  else
-    uci -q show "$app" 2>/dev/null
-  fi | sed -n "s/^$app\\.\\([^.=]*\\)=node_item$/\\1/p" | while IFS= read -r id; do
+  active_password="$(uci_get node password '')"
+  active_sni="$(uci_get node sni '')"
+  for id in $(list_node_item_ids); do
     type="$(uci_get "$id" type anytls)"
     label="$(uci_get "$id" label "$id")"
     server="$(uci_get "$id" server '')"
     port="$(uci_get "$id" server_port 443)"
+    password="$(uci_get "$id" password '')"
     sni="$(uci_get "$id" sni '')"
     insecure="$(uci_get "$id" insecure 1)"
     enable_port="$(uci_get "$id" enable_port 0)"
@@ -247,10 +252,25 @@ node_list() {
     listen="$(uci_get "$id" listen '0.0.0.0')"
     port_label="$(uci_get "$id" port_label '')"
     active=0
-    if [ "$server" = "$active_server" ] && [ "$port" = "$active_port" ]; then
+    if [ -n "$active_server" ] && [ "$server" = "$active_server" ] &&
+       [ "$port" = "$active_port" ] && [ "$password" = "$active_password" ] &&
+       [ "$sni" = "$active_sni" ]; then
       active=1
     fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$active" "$type" "$label" "$server" "$port" "$sni" "$insecure" "$enable_port" "$socks_port" "$http_port" "$listen" "$port_label"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$(tsv_sanitize "$id")" \
+      "$active" \
+      "$(tsv_sanitize "$type")" \
+      "$(tsv_sanitize "$label")" \
+      "$(tsv_sanitize "$server")" \
+      "$(tsv_sanitize "$port")" \
+      "$(tsv_sanitize "$sni")" \
+      "$(tsv_sanitize "$insecure")" \
+      "$(tsv_sanitize "$enable_port")" \
+      "$(tsv_sanitize "$socks_port")" \
+      "$(tsv_sanitize "$http_port")" \
+      "$(tsv_sanitize "$listen")" \
+      "$(tsv_sanitize "$port_label")"
   done
 }
 
@@ -411,48 +431,44 @@ node_port_remove() {
 }
 
 node_next_ports() {
+  uci_cache_load
   base_socks=10818
   base_http=10819
   candidate_socks=$base_socks
   candidate_http=$base_http
 
+  main_socks="$(uci_get inbound socks_port 10808)"
+  main_http="$(uci_get inbound http_port 10809)"
+  trans_port="$(uci_get inbound transparent_port 12345)"
+  dns_port="$(uci_get dns hijack_port 1053)"
+  used_ports_set=" $main_socks $main_http $trans_port $dns_port "
+
+  for other_id in $(list_node_item_ids); do
+    if [ "$(bool_value "$(uci_get "$other_id" enable_port 0)")" = "1" ]; then
+      o_socks="$(uci_get "$other_id" socks_port '')"
+      o_http="$(uci_get "$other_id" http_port '')"
+      [ -z "$o_socks" ] || used_ports_set="$used_ports_set$o_socks "
+      [ -z "$o_http" ] || used_ports_set="$used_ports_set$o_http "
+    fi
+  done
+
+  listening_hex_ports=""
+  if [ -r /proc/net/tcp ] || [ -r /proc/net/tcp6 ]; then
+    listening_hex_ports="$(awk '$4 == "0A" { p = substr($2, index($2, ":") + 1); if (p != "") print toupper(p) }' /proc/net/tcp /proc/net/tcp6 2>/dev/null | tr '\n' ' ')"
+    listening_hex_ports=" $listening_hex_ports "
+  fi
+
   while :; do
     conflict=0
-    main_socks="$(uci_get inbound socks_port 10808)"
-    main_http="$(uci_get inbound http_port 10809)"
-    trans_port="$(uci_get inbound transparent_port 12345)"
-    dns_port="$(uci_get dns hijack_port 1053)"
-    for p in "$main_socks" "$main_http" "$trans_port" "$dns_port"; do
-      if [ "$candidate_socks" = "$p" ] || [ "$candidate_http" = "$p" ]; then
-        conflict=1
-        break
-      fi
-    done
-    if [ "$conflict" = "0" ]; then
-      for other_id in $(list_node_item_ids); do
-        if [ "$(bool_value "$(uci_get "$other_id" enable_port 0)")" = "1" ]; then
-          o_socks="$(uci_get "$other_id" socks_port '')"
-          o_http="$(uci_get "$other_id" http_port '')"
-          if [ -n "$o_socks" ] && { [ "$candidate_socks" = "$o_socks" ] || [ "$candidate_http" = "$o_socks" ]; }; then
-            conflict=1
-            break
-          fi
-          if [ -n "$o_http" ] && { [ "$candidate_socks" = "$o_http" ] || [ "$candidate_http" = "$o_http" ]; }; then
-            conflict=1
-            break
-          fi
-        fi
-      done
-    fi
-    if [ "$conflict" = "0" ] && [ -r /proc/net/tcp ]; then
+    case "$used_ports_set" in
+      *" $candidate_socks "*|*" $candidate_http "*) conflict=1 ;;
+    esac
+    if [ "$conflict" = "0" ] && [ -n "$listening_hex_ports" ]; then
       hex_socks="$(printf '%04X' "$candidate_socks")"
       hex_http="$(printf '%04X' "$candidate_http")"
-      if grep -qi ":$hex_socks .* 0A " /proc/net/tcp 2>/dev/null || \
-         grep -qi ":$hex_socks .* 0A " /proc/net/tcp6 2>/dev/null || \
-         grep -qi ":$hex_http .* 0A " /proc/net/tcp 2>/dev/null || \
-         grep -qi ":$hex_http .* 0A " /proc/net/tcp6 2>/dev/null; then
-        conflict=1
-      fi
+      case "$listening_hex_ports" in
+        *" $hex_socks "*|*" $hex_http "*) conflict=1 ;;
+      esac
     fi
     if [ "$conflict" = "0" ]; then
       printf '%s\t%s\n' "$candidate_socks" "$candidate_http"

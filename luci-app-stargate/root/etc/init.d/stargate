@@ -60,12 +60,14 @@ start_service() {
   procd_set_param stdout 1
   procd_set_param stderr 1
   procd_close_instance
-  /usr/share/stargate/stargate.sh firewall-apply-rules >/dev/null || {
-    rc=$?
-    echo "failed to apply Stargate firewall rules" >&2
-    /usr/share/stargate/stargate.sh firewall-clean >/dev/null 2>&1 || true
-    return "$rc"
-  }
+  if [ "${STARGATE_SKIP_INIT_FIREWALL:-0}" != "1" ]; then
+    /usr/share/stargate/stargate.sh firewall-apply-rules >/dev/null || {
+      rc=$?
+      echo "failed to apply Stargate firewall rules" >&2
+      /usr/share/stargate/stargate.sh firewall-clean >/dev/null 2>&1 || true
+      return "$rc"
+    }
+  fi
 }
 
 reload_service() {

@@ -26,7 +26,7 @@ procd_open_instance() { echo "$1" >"$lab/opened"; }
 procd_set_param() { :; }
 procd_close_instance() { :; }
 old_fronts=""
-pgrep() { [ -z "$old_fronts" ] || printf '%s\n' $old_fronts; }
+pgrep() { [ -n "$old_fronts" ] || return 1; printf '%s\n' $old_fronts; }
 front_args() {
   printf '#!/bin/sh\necho "%s -listen 127.0.0.1:10860"\n' "$1" >"$dedup_cli"
   chmod +x "$dedup_cli"
@@ -131,4 +131,14 @@ signal_failure=1
 if reload_service 2>/dev/null; then echo 'a failed signal to a running front was reported as success' >&2; exit 1; fi
 signal_failure=0
 old_fronts=""
+# Empty memory_mib and missing MemAvailable must fall back safely; >2 GiB math must not overflow 32-bit int.
+uci() { printf ''; return 0; }
+: >"$meminfo"
+front_args front_eee
+start_service
+expect 300 "empty memory_mib and missing MemAvailable"
+[ "$(handover_max 3221225472 1073741824 4294967296)" = "4294967296" ] || {
+  echo "handover_max overflowed >2GiB inputs" >&2
+  exit 1
+}
 echo "dedup init handover tests passed"

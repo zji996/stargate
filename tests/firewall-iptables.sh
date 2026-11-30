@@ -21,7 +21,6 @@ ipset() { return 1; }
 firewall_lan_ifaces() { printf 'br-lan\n'; }
 firewall_clean_ip6tables_dns() { :; }
 firewall_apply_ip6tables_dns() { :; }
-firewall_setup_transparent_input_guard() { return 1; }
 firewall_setup_direct_ipset() { return 1; }
 firewall_direct_bypass_cidrs() { printf '192.168.0.0/16\n'; }
 firewall_apply_ip6tables_guard() { printf 'ipv6-guard\n' >> "$calls"; }
@@ -39,7 +38,10 @@ firewall_apply_iptables
 for iface in br-lan wt0; do
   grep -Fxq -- "-D FORWARD -i $iface -p udp -m multiport --dports $stun_ports_iptables -j STARGATE_STUN" "$calls"
   grep -Fxq -- "-I FORWARD 1 -i $iface -p udp -m multiport --dports $stun_ports_iptables -j STARGATE_STUN" "$calls"
+  grep -Fxq -- "-I INPUT 1 -i $iface -p tcp --dport 12345 -j STARGATE_INPUT" "$calls"
 done
+# STARGATE_INPUT must use conntrack ! --ctstatus DNAT to protect all local router IPs (LAN/wt0/WAN).
+grep -Fxq -- '-A STARGATE_INPUT -p tcp --dport 12345 -m conntrack ! --ctstatus DNAT -j REJECT' "$calls"
 for cidr in 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16; do
   grep -Fxq -- "-A STARGATE_STUN -i wt0 -d $cidr -j RETURN" "$calls"
 done
@@ -77,10 +79,14 @@ for rules_block_stun in 0 1; do
   done
 done
 
-# A missing chain/multiport/REJECT or a failed interface jump must not report success.
+# Any iptables failure (STUN, QUIC, TCP, DNS) must propagate even inside `if` and trigger cleanup.
 netbird_proxy=1
 rules_block_stun=1
+rules_block_quic=1
 for fail_rule in \
+  '-t nat -N STARGATE_TCP' \
+  '-A STARGATE_QUIC -p udp --dport 443 -j REJECT' \
+  '-t nat -A STARGATE_TCP -p tcp -j REDIRECT --to-ports 12345' \
   '-N STARGATE_STUN' \
   '-A STARGATE_STUN -i wt0 -d 10.0.0.0/8 -j RETURN' \
   '-A STARGATE_STUN -o wt0 -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN' \
@@ -91,7 +97,13 @@ for fail_rule in \
     echo "iptables failure ignored: $fail_rule" >&2; exit 1
   fi
   if grep -Fxq 'ipv6-guard' "$calls"; then
-    echo 'continued after failed STUN application' >&2; exit 1
+    echo 'continued after failed iptables application' >&2; exit 1
   fi
+  # Cleanup must run AFTER the failing rule so partial chains are removed.
+  awk -v fail="$fail_rule" '
+    $0 == fail { failed = 1; next }
+    failed && $0 == "-t nat -X STARGATE_TCP" { cleaned = 1 }
+    END { exit cleaned ? 0 : 1 }
+  ' "$calls" || { echo "failed iptables apply did not clean up partial chains: $fail_rule" >&2; exit 1; }
 done
 printf 'iptables STUN regressions passed\n'

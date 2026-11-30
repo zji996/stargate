@@ -36,12 +36,18 @@ limit_memory() {
 # While a changed front starts next to the old one, which keeps its memory
 # until it has drained, the limit makes room for both: the old front's use on
 # top of the usual limit, as far as free memory allows with 64 MiB to spare.
+# Use awk (53-bit integer precision) to avoid 32-bit ash arithmetic overflow.
 handover_max() { # limit used available, in bytes
-  hm_max=$(($1 + $2))
-  hm_room=$(($2 + $3 - (64 << 20)))
-  [ "$hm_max" -le "$hm_room" ] || hm_max=$hm_room
-  [ "$hm_max" -ge "$1" ] || hm_max=$1
-  echo "$hm_max"
+  awk -v limit="${1:-0}" -v used="${2:-0}" -v avail="${3:-0}" 'BEGIN {
+    lim = limit + 0
+    u = used + 0
+    a = avail + 0
+    hm_max = lim + u
+    hm_room = u + a - (64 * 1048576)
+    if (hm_max > hm_room) hm_max = hm_room
+    if (hm_max < lim) hm_max = lim
+    printf "%.0f\n", hm_max
+  }'
 }
 
 # Back to the usual limit once the old fronts have exited, unless another
@@ -65,14 +71,22 @@ start_service() {
   front="$("$dedup_cli" front)" || return 1
   [ -n "$front" ] || return 0
   instance="${front%% *}"
-  limit=$(($(uci -q get stargate.dedup.memory_mib || echo 300) << 20))
+  memory_mib="$(uci -q get stargate.dedup.memory_mib 2>/dev/null || true)"
+  case "$memory_mib" in ''|*[!0-9]*) memory_mib=300 ;; esac
+  limit="$(awk -v m="$memory_mib" 'BEGIN { printf "%.0f", m * 1048576 }')"
   old=""
-  [ "$(cat "$instance_file" 2>/dev/null)" = "$instance" ] || old="$(pgrep -f "$front_pattern")"
+  [ "$(cat "$instance_file" 2>/dev/null)" = "$instance" ] || old="$(pgrep -f "$front_pattern" 2>/dev/null || true)"
   target=$limit
   if [ -n "$old" ] && [ -r "$cgroup_root/services/stargate-dedup/memory.current" ]; then
-    used=$(cat "$cgroup_root/services/stargate-dedup/memory.current")
-    available=$(($(awk '/^MemAvailable:/ {print $2}' "$meminfo") << 10))
-    target=$(handover_max "$limit" "$used" "$available")
+    used="$(cat "$cgroup_root/services/stargate-dedup/memory.current" 2>/dev/null || true)"
+    avail_kb="$(awk '/^MemAvailable:/ { print $2; exit }' "$meminfo" 2>/dev/null || true)"
+    case "$used:$avail_kb" in
+      ''|*[!0-9]*:*|*:*[!0-9]*|*:'') ;;
+      *)
+        available="$(awk -v k="$avail_kb" 'BEGIN { printf "%.0f", k * 1024 }')"
+        target="$(handover_max "$limit" "$used" "$available")"
+        ;;
+    esac
   fi
   if limit_memory "$target" && [ "$target" != "$limit" ]; then
     # shellcheck disable=SC2086
@@ -101,7 +115,7 @@ reload_service() {
   rs_sent=0
   rs_failed=0
   rs_other=0
-  for rs_pid in $(pgrep -f "$front_pattern"); do
+  for rs_pid in $(pgrep -f "$front_pattern" 2>/dev/null || true); do
     case " $(front_cmdline "$rs_pid") " in
       *" -reverse "*) signal_front "$rs_pid" && rs_sent=1 || rs_failed=1 ;;
       *) rs_other=1 ;;

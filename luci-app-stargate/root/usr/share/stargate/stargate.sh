@@ -64,16 +64,16 @@ action="${1:-}"
 case "$action" in
   generate) generate_config ;;
   check) load_config; generated="$(generate_config)"; next_file="$generated"; check_next ;;
-  apply) apply_config ;;
-  rollback) rollback_config ;;
-  apply-runtime) apply_runtime_state ;;
-  start) start_local_proxy ;;
-  start-transparent) start_transparent_proxy "${2:-redirect}" "${3:-}" ;;
-  stop) stop_service ;;
+  apply) with_runtime_lock apply_config ;;
+  rollback) with_runtime_lock rollback_config ;;
+  apply-runtime) with_runtime_lock apply_runtime_state ;;
+  start) with_runtime_lock start_local_proxy ;;
+  start-transparent) with_runtime_lock start_transparent_proxy "${2:-redirect}" "${3:-}" ;;
+  stop) with_runtime_lock stop_service ;;
   status) status_json ;;
-  firewall-apply) firewall_apply ;;
-  firewall-apply-rules) firewall_apply_rules ;;
-  firewall-clean) firewall_clean ;;
+  firewall-apply) with_runtime_lock firewall_apply ;;
+  firewall-apply-rules) with_runtime_lock firewall_apply_rules ;;
+  firewall-clean) with_runtime_lock firewall_clean ;;
   firewall-status) firewall_status_text ;;
   probe) probe_url "${2:-}" ;;
   node-add) node_add_values "${2:-}" "${3:-}" "${4:-443}" "${5:-}" "${6:-}" "${7:-1}" "${8:-0}" "${9:-}" "${10:-}" "${11:-0.0.0.0}" ;;
@@ -84,7 +84,7 @@ case "$action" in
     ;;
   node-update) if [ "$#" -ge 9 ]; then node_update "${2:-}" "${3:-}" "${4:-}" "${5:-443}" "${6:-}" "${7:-}" "${8:-1}" "${9:-0}" "${10:-}" "${11:-}" "${12:-0.0.0.0}"; else node_update "${2:-}" "${3:-}" "${4:-}" "${5:-443}" "${6:-}" "${7:-}" "${8:-1}"; fi ;;
   node-list) node_list ;;
-  node-use) node_use "${2:-}" ;;
+  node-use) with_runtime_lock node_use "${2:-}" ;;
   node-delete) node_delete "${2:-}" ;;
   node-port-set) node_port_set "${2:-}" "${3:-}" "${4:-}" "${5:-0.0.0.0}" "${6:-}" "${7:-}" ;;
   node-port-remove) node_port_remove "${2:-}" ;;
@@ -94,8 +94,8 @@ case "$action" in
   rules-status) rules_status ;;
   rules-test) rules_test "${2:-}" ;;
   backup-create) backup_create "${2:-}" ;;
-  backup-restore) backup_restore "${2:-}" ;;
-  reset-defaults) reset_defaults ;;
+  backup-restore) with_runtime_lock backup_restore "${2:-}" ;;
+  reset-defaults) with_runtime_lock reset_defaults ;;
   singbox-upgrade) singbox_upgrade "${2:-}" ;;
   singbox-rollback) singbox_rollback ;;
   logs) logs_text ;;

@@ -20,6 +20,10 @@ set -eu
 case "$1" in
   status) test -f "$LAB_ROOT/front" ;;
   reload)
+    if [ -f "$LAB_ROOT/fail-reload-old-front" ]; then
+      echo "stargate-dedup: no running front reads the reverse lists; hand over to one started with -reverse first" >&2
+      exit 1
+    fi
     [ ! -f "$LAB_ROOT/fail-reload" ] || { rm -f "$LAB_ROOT/fail-reload"; exit 1; }
     printf 'reload\n' >>"$LAB_ROOT/reloads"
     printf 'origins: %s\n' "$(cat "$LAB_ROOT/ca/reverse-origins" 2>/dev/null | tr '\n' ' ')" >>"$LAB_ROOT/seen"
@@ -321,5 +325,23 @@ b.example.net' 'several hosts, one per line'
 inode_before="$(stat -c %i "$hosts_file")"
 run_ok front
 expect_eq "$(stat -c %i "$hosts_file")" "$inode_before" 'an unchanged origins file is not rewritten'
+
+# ---- IPv6 bracketed reverse_listen is accepted -----------------------------
+reset_case '[::1]:10863' 'api.example.com' bin
+run_ok front
+case "$(cat "$LAB_ROOT/log")" in
+  *' -reverse [::1]:10863 '*) ;;
+  *) fail "IPv6 reverse_listen not accepted: $(cat "$LAB_ROOT/log")" ;;
+esac
+
+# ---- old front without -reverse: rollback restores cleanly without false recovery-incomplete ----
+reset_case 192.0.2.1:10863 'api.example.com'
+printf 'api.example.com\n' >"$hosts_file"
+touch "$LAB_ROOT/fail-reload-old-front"
+run_fail reverse add b.example.net
+rm -f "$LAB_ROOT/fail-reload-old-front"
+grep -q 'previous list restored' "$LAB_ROOT/log" || { cat "$LAB_ROOT/log" >&2; fail 'old-front reload failure reported incomplete recovery'; }
+expect_eq "$(uci_value reverse_origins)" api.example.com "reverse_origins after old-front reload failure"
+expect_eq "$(cat "$hosts_file")" api.example.com 'hosts file after old-front reload failure'
 
 echo "dedup reverse: all checks passed"

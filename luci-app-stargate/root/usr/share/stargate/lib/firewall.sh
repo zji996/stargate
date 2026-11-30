@@ -14,19 +14,19 @@ firewall_lan_ifaces() {
   fi
   [ -n "$ifaces" ] || ifaces="$(uci -q get network.lan.ifname 2>/dev/null || true)"
   [ -n "$ifaces" ] || ifaces="br-lan"
-  printf '%s\n' $ifaces
+  printf '%s\n' "$ifaces" | tr ', \t' '\n\n\n' | awk '/^[A-Za-z0-9_.:@-]{1,15}$/ && !seen[$0]++'
 }
 
 firewall_managed_ifaces() {
   {
     firewall_lan_ifaces
     [ "${netbird_proxy:-1}" != "1" ] || printf '%s\n' "${netbird_interface:-wt0}"
-  } | awk 'NF && !seen[$0]++'
+  } | awk '/^[A-Za-z0-9_.:@-]{1,15}$/ && !seen[$0]++'
 }
 
 firewall_dns_ipv6_address() {
   # Prefer the stable LAN ULA over a delegated prefix that may be renumbered.
-  firewall_lan_ifaces | while read -r iface; do
+  firewall_lan_ifaces | while IFS= read -r iface; do
     ip -6 addr show dev "$iface" scope global 2>/dev/null | awk '/inet6 / { split($2, addr, "/"); print addr[1] }'
   done | awk '/^f[cd]/ { print; found=1; exit } !first { first=$0 } END { if (!found && first) print first }'
 }
@@ -64,13 +64,16 @@ firewall_apply_lan_ipv6_policy() {
 
 firewall_clean_iptables() {
   command -v iptables >/dev/null 2>&1 || return 0
-  iptables -t nat -S PREROUTING 2>/dev/null | grep 'STARGATE_' | sed 's/^-A /-D /' | while read -r rule; do
+  iptables -t nat -S PREROUTING 2>/dev/null | grep 'STARGATE_' | sed 's/^-A /-D /' | while IFS= read -r rule; do
+    # shellcheck disable=SC2086
     iptables -t nat $rule 2>/dev/null || true
   done
-  iptables -S FORWARD 2>/dev/null | grep 'STARGATE_' | sed 's/^-A /-D /' | while read -r rule; do
+  iptables -S FORWARD 2>/dev/null | grep 'STARGATE_' | sed 's/^-A /-D /' | while IFS= read -r rule; do
+    # shellcheck disable=SC2086
     iptables $rule 2>/dev/null || true
   done
-  iptables -S INPUT 2>/dev/null | grep 'STARGATE_' | sed 's/^-A /-D /' | while read -r rule; do
+  iptables -S INPUT 2>/dev/null | grep 'STARGATE_' | sed 's/^-A /-D /' | while IFS= read -r rule; do
+    # shellcheck disable=SC2086
     iptables $rule 2>/dev/null || true
   done
   iptables -t nat -F STARGATE_DNS 2>/dev/null || true
@@ -88,7 +91,8 @@ firewall_clean_iptables() {
 
 firewall_clean_ip6tables() {
   command -v ip6tables >/dev/null 2>&1 || return 0
-  ip6tables -S FORWARD 2>/dev/null | grep 'STARGATE_' | sed 's/^-A /-D /' | while read -r rule; do
+  ip6tables -S FORWARD 2>/dev/null | grep 'STARGATE_' | sed 's/^-A /-D /' | while IFS= read -r rule; do
+    # shellcheck disable=SC2086
     ip6tables $rule 2>/dev/null || true
   done
   ip6tables -F STARGATE_IPV6 2>/dev/null || true
@@ -97,7 +101,8 @@ firewall_clean_ip6tables() {
 
 firewall_clean_ip6tables_dns() {
   command -v ip6tables >/dev/null 2>&1 || return 0
-  ip6tables -t nat -S PREROUTING 2>/dev/null | grep 'STARGATE_DNS6' | sed 's/^-A /-D /' | while read -r rule; do
+  ip6tables -t nat -S PREROUTING 2>/dev/null | grep 'STARGATE_DNS6' | sed 's/^-A /-D /' | while IFS= read -r rule; do
+    # shellcheck disable=SC2086
     ip6tables -t nat $rule 2>/dev/null || true
   done
   ip6tables -t nat -F STARGATE_DNS6 2>/dev/null || true
@@ -119,36 +124,28 @@ firewall_apply_ip6tables_dns() {
   fi
   ip6tables -t nat -A STARGATE_DNS6 -p udp --dport 53 -j DNAT --to-destination "[$dns_ipv6_address]:$dns_hijack_port" || return 1
   ip6tables -t nat -A STARGATE_DNS6 -p tcp --dport 53 -j DNAT --to-destination "[$dns_ipv6_address]:$dns_hijack_port" || return 1
-  firewall_managed_ifaces | while read -r iface; do
+  firewall_managed_ifaces | while IFS= read -r iface; do
+    [ -n "$iface" ] || continue
     ip6tables -t nat -I PREROUTING 1 -i "$iface" -p udp --dport 53 -j STARGATE_DNS6 || exit 1
     ip6tables -t nat -I PREROUTING 1 -i "$iface" -p tcp --dport 53 -j STARGATE_DNS6 || exit 1
-  done
+  done || return 1
 }
 
-firewall_apply_iptables() {
-  command -v iptables >/dev/null 2>&1 || {
-    echo "iptables is required for this firewall backend" >&2
-    return 1
-  }
-  [ "$transparent_mode" = "redirect" ] || {
-    echo "iptables backend currently supports redirect mode only" >&2
-    return 1
-  }
-
+firewall_apply_iptables_rules() {
   firewall_clean_iptables
   firewall_clean_ip6tables_dns
   firewall_apply_ip6tables_dns || return 1
-  iptables -t nat -N STARGATE_DNS
-  iptables -t nat -N STARGATE_TCP
+  iptables -t nat -N STARGATE_DNS || return 1
+  iptables -t nat -N STARGATE_TCP || return 1
   if [ "$rules_block_quic" = "1" ]; then
-    iptables -N STARGATE_QUIC
+    iptables -N STARGATE_QUIC || return 1
     if [ "$netbird_proxy" = "1" ]; then
       for cidr in 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16; do
-        iptables -A STARGATE_QUIC -i "$netbird_interface" -d "$cidr" -j RETURN
+        iptables -A STARGATE_QUIC -i "$netbird_interface" -d "$cidr" -j RETURN || return 1
       done
-      iptables -A STARGATE_QUIC -o "$netbird_interface" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+      iptables -A STARGATE_QUIC -o "$netbird_interface" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN || return 1
     fi
-    iptables -A STARGATE_QUIC -p udp --dport 443 -j REJECT
+    iptables -A STARGATE_QUIC -p udp --dport 443 -j REJECT || return 1
   fi
   if [ "$rules_block_stun" = "1" ]; then
     iptables -N STARGATE_STUN || return 1
@@ -167,45 +164,63 @@ firewall_apply_iptables() {
 
   if [ "$netbird_proxy" = "1" ]; then
     for cidr in 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16; do
-      iptables -t nat -A STARGATE_DNS -i "$netbird_interface" -d "$cidr" -m addrtype ! --dst-type LOCAL -j RETURN
+      iptables -t nat -A STARGATE_DNS -i "$netbird_interface" -d "$cidr" -m addrtype ! --dst-type LOCAL -j RETURN || return 1
     done
   fi
-  iptables -t nat -A STARGATE_DNS -p udp --dport 53 -j REDIRECT --to-ports "$dns_hijack_port"
-  iptables -t nat -A STARGATE_DNS -p tcp --dport 53 -j REDIRECT --to-ports "$dns_hijack_port"
+  iptables -t nat -A STARGATE_DNS -p udp --dport 53 -j REDIRECT --to-ports "$dns_hijack_port" || return 1
+  iptables -t nat -A STARGATE_DNS -p tcp --dport 53 -j REDIRECT --to-ports "$dns_hijack_port" || return 1
 
   if firewall_setup_direct_ipset; then
-    iptables -t nat -A STARGATE_TCP -m set --match-set STARGATE_DIRECT4 dst -j RETURN
+    iptables -t nat -A STARGATE_TCP -m set --match-set STARGATE_DIRECT4 dst -j RETURN || return 1
   else
-    firewall_direct_bypass_cidrs basic | while read -r cidr; do
+    firewall_direct_bypass_cidrs basic | while IFS= read -r cidr; do
       [ -n "$cidr" ] || continue
-      iptables -t nat -A STARGATE_TCP -d "$cidr" -j RETURN
-    done
+      iptables -t nat -A STARGATE_TCP -d "$cidr" -j RETURN || exit 1
+    done || return 1
   fi
-  iptables -t nat -A STARGATE_TCP -p tcp -j REDIRECT --to-ports "$transparent_port"
+  iptables -t nat -A STARGATE_TCP -p tcp -j REDIRECT --to-ports "$transparent_port" || return 1
 
-  firewall_managed_ifaces | while read -r iface; do
+  firewall_managed_ifaces | while IFS= read -r iface; do
     [ -n "$iface" ] || continue
-    iptables -t nat -I PREROUTING 1 -i "$iface" -p tcp -j STARGATE_TCP
+    iptables -t nat -I PREROUTING 1 -i "$iface" -p tcp -j STARGATE_TCP || exit 1
     if [ "$dns_hijack" = "1" ]; then
-      iptables -t nat -I PREROUTING 1 -i "$iface" -p udp --dport 53 -j STARGATE_DNS
-      iptables -t nat -I PREROUTING 1 -i "$iface" -p tcp --dport 53 -j STARGATE_DNS
+      iptables -t nat -I PREROUTING 1 -i "$iface" -p udp --dport 53 -j STARGATE_DNS || exit 1
+      iptables -t nat -I PREROUTING 1 -i "$iface" -p tcp --dport 53 -j STARGATE_DNS || exit 1
     fi
     if [ "$rules_block_quic" = "1" ]; then
-      iptables -I FORWARD 1 -i "$iface" -p udp --dport 443 -j STARGATE_QUIC
+      iptables -I FORWARD 1 -i "$iface" -p udp --dport 443 -j STARGATE_QUIC || exit 1
     fi
     if [ "$rules_block_stun" = "1" ]; then
       iptables -I FORWARD 1 -i "$iface" -p udp -m multiport --dports "$stun_ports_iptables" -j STARGATE_STUN || exit 1
     fi
     if [ "$input_guard" = "1" ]; then
-      iptables -I INPUT 1 -i "$iface" -p tcp --dport "$transparent_port" -j STARGATE_INPUT
+      iptables -I INPUT 1 -i "$iface" -p tcp --dport "$transparent_port" -j STARGATE_INPUT || exit 1
     fi
   done || return 1
-  firewall_apply_ip6tables_guard
+  firewall_apply_ip6tables_guard || return 1
+}
+
+firewall_apply_iptables() {
+  command -v iptables >/dev/null 2>&1 || {
+    echo "iptables is required for this firewall backend" >&2
+    return 1
+  }
+  [ "$transparent_mode" = "redirect" ] || {
+    echo "iptables backend currently supports redirect mode only" >&2
+    return 1
+  }
+
+  if ! firewall_apply_iptables_rules; then
+    firewall_clean_iptables
+    firewall_clean_ip6tables
+    firewall_clean_ip6tables_dns
+    return 1
+  fi
 }
 
 firewall_lan_ipv4_addrs() {
   {
-    firewall_lan_ifaces | while read -r iface; do
+    firewall_lan_ifaces | while IFS= read -r iface; do
       [ -n "$iface" ] || continue
       ip -4 addr show dev "$iface" 2>/dev/null | awk '/inet / { split($2, addr, "/"); print addr[1] }'
     done
@@ -222,13 +237,10 @@ firewall_lan_ipv4_addrs() {
 
 firewall_setup_transparent_input_guard() {
   iptables -m conntrack -h >/dev/null 2>&1 || return 1
-  lan_addrs="$(firewall_lan_ipv4_addrs)"
-  [ -n "$lan_addrs" ] || return 1
   iptables -N STARGATE_INPUT || return 1
-  printf '%s\n' "$lan_addrs" | while read -r lan_addr; do
-    [ -n "$lan_addr" ] || continue
-    iptables -A STARGATE_INPUT -p tcp --dport "$transparent_port" -m conntrack --ctorigdst "$lan_addr" --ctorigdstport "$transparent_port" -j REJECT || exit 1
-  done
+  # INPUT only sees packets destined to a local router address (LAN, wt0, WAN).
+  # Reject non-DNAT direct connections to transparent_port to prevent redirect loops.
+  iptables -A STARGATE_INPUT -p tcp --dport "$transparent_port" -m conntrack ! --ctstatus DNAT -j REJECT || return 1
 }
 
 rule_set_ipv4_cidrs() {
@@ -293,15 +305,15 @@ firewall_setup_direct_ipset() {
 firewall_apply_ip6tables_guard() {
   command -v ip6tables >/dev/null 2>&1 || return 0
   firewall_clean_ip6tables
-  ip6tables -N STARGATE_IPV6
+  ip6tables -N STARGATE_IPV6 || return 1
   for cidr in ::1/128 fc00::/7 fe80::/10 ff00::/8; do
-    ip6tables -A STARGATE_IPV6 -d "$cidr" -j RETURN
+    ip6tables -A STARGATE_IPV6 -d "$cidr" -j RETURN || return 1
   done
-  ip6tables -A STARGATE_IPV6 -j REJECT
-  firewall_managed_ifaces | while read -r iface; do
+  ip6tables -A STARGATE_IPV6 -j REJECT || return 1
+  firewall_managed_ifaces | while IFS= read -r iface; do
     [ -n "$iface" ] || continue
-    ip6tables -I FORWARD 1 -i "$iface" -j STARGATE_IPV6
-  done
+    ip6tables -I FORWARD 1 -i "$iface" -j STARGATE_IPV6 || exit 1
+  done || return 1
 }
 
 firewall_clean_nft() {
@@ -363,7 +375,7 @@ $direct_ip_return
     type filter hook prerouting priority filter - 10; policy accept;
     ct direction reply counter return comment "Stargate reply bypass"
     iifname { $iface_set } meta nfproto ipv4 tcp dport $transparent_port ct status dnat counter return comment "Stargate transparent redirected input"
-    iifname { $iface_set } meta nfproto ipv4 tcp dport $transparent_port counter reject comment "Stargate transparent input guard"
+    iifname { $iface_set } meta nfproto ipv4 fib daddr type local tcp dport $transparent_port counter reject comment "Stargate transparent input guard"
     fib daddr type local counter return comment "Stargate local input"
     iifname "$netbird_interface" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16 } counter return comment "Stargate overlay private bypass"
     iifname { $iface_set } ip6 daddr { ::1/128, fc00::/7, fe80::/10, ff00::/8 } counter return comment "Stargate local IPv6"
@@ -447,14 +459,14 @@ firewall_require_no_proxy_conflict() {
 }
 
 firewall_apply_rules() {
-  load_config
+  load_config || return 1
   if [ "$transparent_proxy" != "1" ]; then
     firewall_clean
     echo "firewall cleaned; transparent proxy is disabled"
     return 0
   fi
   firewall_require_no_proxy_conflict || return 1
-  validate_config
+  validate_config || return 1
   backend="$(firewall_backend)"
   case "$backend" in
     nft) firewall_apply_nft || return $? ;;
@@ -466,17 +478,17 @@ firewall_apply_rules() {
 }
 
 firewall_apply() {
-  load_config
+  load_config || return 1
   if [ "$transparent_proxy" != "1" ]; then
     firewall_clean
     echo "firewall cleaned; transparent proxy is disabled"
     return 0
   fi
   firewall_require_no_proxy_conflict || return 1
-  validate_config
-  apply_config
-  restart_service_with_rollback
-  firewall_apply_rules
+  validate_config || return 1
+  apply_config || return 1
+  STARGATE_SKIP_INIT_FIREWALL=1 restart_service_with_rollback || return 1
+  firewall_apply_rules || return 1
 }
 
 firewall_clean() {
@@ -487,9 +499,10 @@ firewall_clean() {
   echo "firewall cleaned"
 }
 
-firewall_nft_rule_packets() {
-  marker="$1"
-  nft list table inet stargate 2>/dev/null | awk -v marker="$marker" '
+firewall_nft_rule_packets_from_table() {
+  table_text="$1"
+  marker="$2"
+  printf '%s\n' "$table_text" | awk -v marker="$marker" '
     index($0, "comment \"" marker "\"") {
       for (i = 1; i <= NF; i++) {
         if ($i == "packets" && $(i + 1) ~ /^[0-9]+$/) total += $(i + 1)
@@ -499,78 +512,104 @@ firewall_nft_rule_packets() {
   '
 }
 
-firewall_status_text() {
-  load_config
-  backend="$(firewall_backend)"
-  active="no"
-  if command -v nft >/dev/null 2>&1 && nft list table inet stargate >/dev/null 2>&1; then
-    active="yes"
+firewall_nft_rule_packets() {
+  marker="$1"
+  table_text="$(nft list table inet stargate 2>/dev/null || true)"
+  firewall_nft_rule_packets_from_table "$table_text" "$marker"
+}
+
+firewall_collect_status() {
+  fw_backend="$(firewall_backend)"
+  fw_active=0
+  fw_nft_table=""
+  if command -v nft >/dev/null 2>&1; then
+    if fw_nft_table="$(nft list table inet stargate 2>/dev/null)"; then
+      fw_active=1
+    else
+      fw_nft_table=""
+    fi
   fi
   if command -v iptables >/dev/null 2>&1 && iptables -t nat -S 2>/dev/null | grep -q 'STARGATE_'; then
-    active="yes"
+    fw_active=1
   fi
-  ipv6_guard="no"
+  fw_ipv6_guard=0
   if command -v ip6tables >/dev/null 2>&1 && ip6tables -S FORWARD 2>/dev/null | grep -q 'STARGATE_IPV6'; then
-    ipv6_guard="yes"
-  elif command -v nft >/dev/null 2>&1 && nft list table inet stargate 2>/dev/null | grep -Eq 'meta nfproto ipv6 reject|reject with icmpv6'; then
-    ipv6_guard="yes"
+    fw_ipv6_guard=1
+  elif [ -n "$fw_nft_table" ] && printf '%s\n' "$fw_nft_table" | grep -Eq 'meta nfproto ipv6.*reject|reject with icmpv6'; then
+    fw_ipv6_guard=1
   fi
-  printf 'Backend: %s\n' "$backend"
-  printf 'Active: %s\n' "$active"
-  printf 'LAN interfaces: %s\n' "$(firewall_lan_ifaces | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
-  printf 'Managed interfaces: %s\n' "$(firewall_managed_ifaces | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  fw_lan_ifaces="$(firewall_lan_ifaces | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  fw_managed_ifaces="$(firewall_managed_ifaces | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  fw_lan_ipv6_state="$(firewall_lan_ipv6_status)"
+  if conflict="$(firewall_conflicting_proxy)"; then
+    fw_proxy_conflict="$conflict"
+  else
+    fw_proxy_conflict="no"
+  fi
+  fw_dns_packets=0
+  fw_transparent_packets=0
+  fw_direct_bypass_packets=0
+  fw_quic_packets=0
+  fw_stun_packets=0
+  fw_ipv6_guard_packets=0
+  fw_input_guard_packets=0
+  if [ "$fw_backend" = "nft" ] && [ "$fw_active" = "1" ] && [ -n "$fw_nft_table" ]; then
+    fw_dns_packets="$(firewall_nft_rule_packets_from_table "$fw_nft_table" "Stargate DNS redirect")"
+    fw_transparent_packets="$(firewall_nft_rule_packets_from_table "$fw_nft_table" "Stargate transparent redirect")"
+    fw_direct_bypass_packets="$(firewall_nft_rule_packets_from_table "$fw_nft_table" "Stargate direct bypass")"
+    fw_quic_packets="$(firewall_nft_rule_packets_from_table "$fw_nft_table" "Stargate QUIC block")"
+    fw_stun_packets="$(firewall_nft_rule_packets_from_table "$fw_nft_table" "Stargate STUN block")"
+    fw_ipv6_guard_packets="$(firewall_nft_rule_packets_from_table "$fw_nft_table" "Stargate IPv6 guard")"
+    fw_input_guard_packets="$(firewall_nft_rule_packets_from_table "$fw_nft_table" "Stargate transparent input guard")"
+  fi
+}
+
+firewall_status_text() {
+  load_config
+  firewall_collect_status
+  active_label="no"
+  [ "$fw_active" = "1" ] && active_label="yes"
+  ipv6_guard_label="no"
+  [ "$fw_ipv6_guard" = "1" ] && ipv6_guard_label="yes"
+  printf 'Backend: %s\n' "$fw_backend"
+  printf 'Active: %s\n' "$active_label"
+  printf 'LAN interfaces: %s\n' "$fw_lan_ifaces"
+  printf 'Managed interfaces: %s\n' "$fw_managed_ifaces"
   printf 'NetBird proxy: %s (%s)\n' "$netbird_proxy" "$netbird_interface"
   printf 'Transparent: %s %s:%s\n' "$transparent_proxy" "$transparent_mode" "$transparent_port"
   printf 'DNS redirect: %s:%s\n' "$dns_hijack" "$dns_hijack_port"
   printf 'QUIC block: %s\n' "$rules_block_quic"
   printf 'STUN block: %s\n' "$rules_block_stun"
-  printf 'IPv6 guard: %s\n' "$ipv6_guard"
+  printf 'IPv6 guard: %s\n' "$ipv6_guard_label"
   printf 'LAN IPv6 policy: %s\n' "$lan_ipv6_policy"
-  printf 'LAN IPv6 state: %s\n' "$(firewall_lan_ipv6_status)"
-  if conflict="$(firewall_conflicting_proxy)"; then
-    printf 'Proxy conflict: %s\n' "$conflict"
-  else
-    printf 'Proxy conflict: no\n'
-  fi
-  if [ "$backend" = "nft" ] && [ "$active" = "yes" ]; then
-    printf 'Rule packets: DNS=%s transparent=%s direct-bypass=%s\n' \
-      "$(firewall_nft_rule_packets "Stargate DNS redirect")" \
-      "$(firewall_nft_rule_packets "Stargate transparent redirect")" \
-      "$(firewall_nft_rule_packets "Stargate direct bypass")"
+  printf 'LAN IPv6 state: %s\n' "$fw_lan_ipv6_state"
+  printf 'Proxy conflict: %s\n' "$fw_proxy_conflict"
+  if [ "$fw_backend" = "nft" ] && [ "$fw_active" = "1" ]; then
+    printf 'Rule packets: DNS=%s transparent=%s direct-bypass=%s quic=%s stun=%s ipv6-guard=%s input-guard=%s\n' \
+      "$fw_dns_packets" "$fw_transparent_packets" "$fw_direct_bypass_packets" \
+      "$fw_quic_packets" "$fw_stun_packets" "$fw_ipv6_guard_packets" "$fw_input_guard_packets"
   fi
 }
 
 firewall_status_json() {
-  backend="$(firewall_backend)"
-  active=false
-  if command -v nft >/dev/null 2>&1 && nft list table inet stargate >/dev/null 2>&1; then
-    active=true
-  fi
-  if command -v iptables >/dev/null 2>&1 && iptables -t nat -S 2>/dev/null | grep -q 'STARGATE_'; then
-    active=true
-  fi
-  ipv6_guard=false
-  if command -v ip6tables >/dev/null 2>&1 && ip6tables -S FORWARD 2>/dev/null | grep -q 'STARGATE_IPV6'; then
-    ipv6_guard=true
-  elif command -v nft >/dev/null 2>&1 && nft list table inet stargate 2>/dev/null | grep -Eq 'meta nfproto ipv6 reject|reject with icmpv6'; then
-    ipv6_guard=true
-  fi
-  lan_ifaces="$(firewall_lan_ifaces | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
-  if conflict="$(firewall_conflicting_proxy)"; then
-    proxy_conflict="$conflict"
-  else
-    proxy_conflict="no"
-  fi
-  lan_ipv6_state="$(firewall_lan_ipv6_status)"
-  dns_packets=0
-  transparent_packets=0
-  direct_bypass_packets=0
-  if [ "$backend" = "nft" ] && [ "$active" = "true" ]; then
-    dns_packets="$(firewall_nft_rule_packets "Stargate DNS redirect")"
-    transparent_packets="$(firewall_nft_rule_packets "Stargate transparent redirect")"
-    direct_bypass_packets="$(firewall_nft_rule_packets "Stargate direct bypass")"
-  fi
-  managed_ifaces="$(firewall_managed_ifaces | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
-  message="Backend: $backend; Active: $active; LAN interfaces: $lan_ifaces; Managed interfaces: $managed_ifaces; NetBird proxy: $netbird_proxy ($netbird_interface); Transparent: $transparent_proxy $transparent_mode:$transparent_port; DNS redirect: $dns_hijack:$dns_hijack_port; Rule packets: DNS=$dns_packets transparent=$transparent_packets direct-bypass=$direct_bypass_packets; QUIC block: $rules_block_quic; STUN block: $rules_block_stun; IPv6 guard: $ipv6_guard; LAN IPv6 policy: $lan_ipv6_policy; LAN IPv6 state: $lan_ipv6_state; Proxy conflict: $proxy_conflict"
-  printf '{"backend":"%s","active":%s,"ipv6_guard":%s,"lan_ipv6_policy":"%s","dns_packets":%s,"transparent_packets":%s,"direct_bypass_packets":%s,"proxy_conflict":"%s","message":"%s"}' "$backend" "$active" "$ipv6_guard" "$(printf '%s' "$lan_ipv6_policy" | json_escape)" "$dns_packets" "$transparent_packets" "$direct_bypass_packets" "$(printf '%s' "$proxy_conflict" | json_escape)" "$(printf '%s' "$message" | json_escape)"
+  firewall_collect_status
+  active_bool=false
+  [ "$fw_active" = "1" ] && active_bool=true
+  ipv6_guard_bool=false
+  [ "$fw_ipv6_guard" = "1" ] && ipv6_guard_bool=true
+  message="Backend: $fw_backend; Active: $active_bool; LAN interfaces: $fw_lan_ifaces; Managed interfaces: $fw_managed_ifaces; NetBird proxy: $netbird_proxy ($netbird_interface); Transparent: $transparent_proxy $transparent_mode:$transparent_port; DNS redirect: $dns_hijack:$dns_hijack_port; Rule packets: DNS=$fw_dns_packets transparent=$fw_transparent_packets direct-bypass=$fw_direct_bypass_packets quic=$fw_quic_packets stun=$fw_stun_packets ipv6-guard=$fw_ipv6_guard_packets input-guard=$fw_input_guard_packets; QUIC block: $rules_block_quic; STUN block: $rules_block_stun; IPv6 guard: $ipv6_guard_bool; LAN IPv6 policy: $lan_ipv6_policy; LAN IPv6 state: $fw_lan_ipv6_state; Proxy conflict: $fw_proxy_conflict"
+  printf '{"backend":%s,"active":%s,"ipv6_guard":%s,"lan_ipv6_policy":%s,"dns_packets":%s,"transparent_packets":%s,"direct_bypass_packets":%s,"quic_packets":%s,"stun_packets":%s,"ipv6_guard_packets":%s,"input_guard_packets":%s,"proxy_conflict":%s,"message":%s}' \
+    "$(json_string "$fw_backend")" \
+    "$active_bool" \
+    "$ipv6_guard_bool" \
+    "$(json_string "$lan_ipv6_policy")" \
+    "$fw_dns_packets" \
+    "$fw_transparent_packets" \
+    "$fw_direct_bypass_packets" \
+    "$fw_quic_packets" \
+    "$fw_stun_packets" \
+    "$fw_ipv6_guard_packets" \
+    "$fw_input_guard_packets" \
+    "$(json_string "$fw_proxy_conflict")" \
+    "$(json_string "$message")"
 }
