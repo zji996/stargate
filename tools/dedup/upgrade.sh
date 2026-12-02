@@ -91,15 +91,17 @@ step() { printf '\n== %s\n' "$*"; }
 say() { printf '   %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 on_router() { ssh $ssh_opts "$router" "$@"; }
-on_server() { ssh $ssh_opts "$server" "$@"; }
+on_server() { ssh $ssh_opts ${STARGATE_DEDUP_SERVER_SSH_OPTS:-} "$server" "$@"; }
 
 # Extract epoch from multi-line or single-line JSON without jq.
+# Note: "lanes":{"main":{...}} may contain nested maps (e.g. "by_host":{...})
+# before "epoch", so slice from "main":{ instead of stopping at the first '}'.
 extract_main_epoch() {
   tr '\r\n' '  ' | awk '
-    match($0, /"main"[[:space:]]*:[[:space:]]*\{[^}]*\}/) {
-      block = substr($0, RSTART, RLENGTH)
-      if (match(block, /"epoch"[[:space:]]*:[[:space:]]*"[0-9a-f]+"/)) {
-        val = substr(block, RSTART, RLENGTH)
+    match($0, /"main"[[:space:]]*:[[:space:]]*\{/) {
+      rest = substr($0, RSTART + RLENGTH)
+      if (match(rest, /"epoch"[[:space:]]*:[[:space:]]*"[0-9a-f]+"/)) {
+        val = substr(rest, RSTART, RLENGTH)
         sub(/^"epoch"[[:space:]]*:[[:space:]]*"/, "", val)
         sub(/"$/, "", val)
         print val

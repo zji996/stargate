@@ -7,7 +7,7 @@ set -eu
 # build a back whose TLS handshakes differ from a Go 1.27 client's, so the
 # toolchain is pinned too (go downloads it when missing).
 repository=https://github.com/zji996/anytls-go.git
-commit=83a33205f1cc549db50f3854055d4545a62267e7
+commit=c52a8caab75607c538277f56015456089a1081ce
 base=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 output=${1:-"$base/../../.local/dedup-build"}
 mkdir -p "$output"
